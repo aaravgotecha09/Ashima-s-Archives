@@ -3,6 +3,8 @@ import {
   Highlight, HighlightColour, JournalEntry, LINE_MAX, LINE_MIN, MARGIN_MAX, MARGIN_MIN, MemoryCard, Progress,
   ReadingSession, ReaderFont, Shelf, ShelfBook, TasteProfile,
 } from '../domain/types';
+import { parseCover } from '../domain/cover';
+import { normalizeIsbn } from '../domain/physical';
 import type { SqlExecutor, SqlValue } from './types';
 
 export const newId = (): string =>
@@ -27,8 +29,8 @@ function toBook(r: Row): Book {
     title: String(r.title),
     author: String(r.author ?? ''),
     description: String(r.description ?? ''),
-    format: r.format === 'pdf' ? 'pdf' : 'epub',
-    filePath: String(r.file_path),
+    format: r.format === 'pdf' ? 'pdf' : r.format === 'physical' ? 'physical' : 'epub',
+    filePath: r.file_path == null ? null : String(r.file_path),
     coverPath: r.cover_path == null ? null : String(r.cover_path),
     genres: parseList(r.genres),
     tags: parseList(r.tags),
@@ -40,6 +42,13 @@ function toBook(r: Row): Book {
     createdAt: Number(r.created_at),
     lastReadAt: r.last_read_at == null ? null : Number(r.last_read_at),
     finishedAt: r.finished_at == null ? null : Number(r.finished_at),
+    cover: parseCover(r.cover),
+    ownership: r.ownership === 'borrowed' || r.ownership === 'wishlist' ? r.ownership : 'owned',
+    isbn: r.isbn == null ? null : String(r.isbn),
+    publisher: String(r.publisher ?? ''),
+    pubYear: r.pub_year == null ? null : Number(r.pub_year),
+    currentPage: r.current_page == null ? null : Number(r.current_page),
+    notes: String(r.notes ?? ''),
   };
 }
 
@@ -49,7 +58,7 @@ export async function listBooks(db: SqlExecutor): Promise<Book[]> {
   return rows.map(toBook);
 }
 
-export type NewBook = Pick<Book, 'title' | 'format' | 'filePath'> &
+export type NewBook = { title: string; format: 'epub' | 'pdf'; filePath: string } &
   Partial<Pick<Book, 'author' | 'pages'>>;
 
 export async function addBook(db: SqlExecutor, b: NewBook, now = Date.now()): Promise<string> {
@@ -62,16 +71,44 @@ export async function addBook(db: SqlExecutor, b: NewBook, now = Date.now()): Pr
   return id;
 }
 
+export interface PhysicalInput {
+  title: string; author?: string; genres?: string[]; isbn?: string | null; publisher?: string; pubYear?: number | null;
+  pages?: number | null; currentPage?: number | null; description?: string; notes?: string; status?: Book['status'];
+  cover?: Book['cover']; favourite?: boolean;
+}
+
+/** Adds a hard-copy book: format physical, ownership owned, no file. Returns the new id. */
+export async function addPhysicalBook(db: SqlExecutor, b: PhysicalInput, now = Date.now()): Promise<string> {
+  const id = newId();
+  const pages = b.pages ?? null;
+  let current = b.currentPage ?? null;
+  if (current != null && pages) current = Math.min(current, pages);
+  let status = b.status ?? 'tbr';
+  if (pages && current != null && current >= pages && current > 0) status = 'finished';
+  else if (current != null && current > 0 && status === 'tbr') status = 'reading';
+  await db.run(
+    `INSERT INTO books (id,title,author,description,format,file_path,genres,pages,status,favourite,created_at,finished_at,
+       cover,ownership,isbn,publisher,pub_year,current_page,notes)
+     VALUES (?,?,?,?, 'physical', NULL, ?,?,?,?,?,?,?, 'owned', ?,?,?,?,?)`,
+    [id, b.title.trim() || 'Untitled', (b.author ?? '').trim(), b.description ?? '', j(b.genres ?? []), pages, status,
+      b.favourite ? 1 : 0, now, status === 'finished' ? now : null, b.cover ? JSON.stringify(b.cover) : null,
+      normalizeIsbn(b.isbn), (b.publisher ?? '').trim(), b.pubYear ?? null, current, b.notes ?? ''],
+  );
+  return id;
+}
+
 export async function updateBook(db: SqlExecutor, b: Book, now = Date.now()): Promise<void> {
   // finished_at is stamped the first time a book becomes Finished and then kept.
   await db.run(
     `UPDATE books SET title=?, author=?, description=?, genres=?, tags=?, moods=?, pages=?,
-       status=?, rating=?, favourite=?, last_read_at=?,
+       status=?, rating=?, favourite=?, last_read_at=?, cover=?,
+       isbn=?, publisher=?, pub_year=?, current_page=?, notes=?,
        finished_at = CASE WHEN ? = 'finished' THEN COALESCE(finished_at, ?) ELSE finished_at END
        WHERE id=?`,
     [
       b.title.trim() || 'Untitled', b.author.trim(), b.description, j(b.genres), j(b.tags),
-      j(b.moods), b.pages, b.status, b.rating, b.favourite ? 1 : 0, b.lastReadAt, b.status, now, b.id,
+      j(b.moods), b.pages, b.status, b.rating, b.favourite ? 1 : 0, b.lastReadAt, b.cover ? JSON.stringify(b.cover) : null,
+      normalizeIsbn(b.isbn), b.publisher.trim(), b.pubYear, b.currentPage, b.notes, b.status, now, b.id,
     ],
   );
 }
@@ -235,7 +272,10 @@ export async function getSettings(db: SqlExecutor): Promise<AppSettings> {
   const fs = parseInt(m.readerFontSize ?? '', 10);
   return {
     theme,
-    layout: m.layout === 'grid' ? 'grid' : DEFAULT_SETTINGS.layout,
+    layout: m.layout === 'grid' || m.layout === 'list' || m.layout === 'wall' ? m.layout : DEFAULT_SETTINGS.layout,
+    woodType: (['walnut', 'oak', 'cherry', 'ebony', 'pine'].includes(m.woodType) ? m.woodType : 'auto') as AppSettings['woodType'],
+    wallpaper: (['stripes', 'dots', 'panel'].includes(m.wallpaper) ? m.wallpaper : 'plain') as AppSettings['wallpaper'],
+    lighting: (['candle', 'moon', 'dim'].includes(m.lighting) ? m.lighting : 'warm') as AppSettings['lighting'],
     reducedMotion: m.reducedMotion === '1',
     readerTheme: rt,
     readerFontSize: Number.isFinite(fs) ? Math.min(FONT_MAX, Math.max(FONT_MIN, fs)) : DEFAULT_SETTINGS.readerFontSize,

@@ -1,7 +1,11 @@
 export type BookStatus = 'tbr' | 'reading' | 'finished' | 'paused';
-export type BookFormat = 'epub' | 'pdf';
+export type BookFormat = 'epub' | 'pdf' | 'physical';
+export type DigitalFormat = 'epub' | 'pdf';
+export type Ownership = 'owned' | 'borrowed' | 'wishlist';
 export type LengthPref = 'any' | 'short' | 'medium' | 'long';
 export type FeedbackAction = 'like' | 'not_for_me' | 'already_read' | 'hide' | 'more_like_this';
+
+import type { CoverDesign } from './cover';
 
 export interface Book {
   id: string;
@@ -9,7 +13,7 @@ export interface Book {
   author: string;
   description: string;
   format: BookFormat;
-  filePath: string;
+  filePath: string | null; // null for physical books
   coverPath: string | null;
   genres: string[];
   tags: string[];
@@ -21,6 +25,13 @@ export interface Book {
   createdAt: number;
   lastReadAt: number | null;
   finishedAt: number | null;
+  cover: CoverDesign | null;
+  ownership: Ownership;
+  isbn: string | null; // normalised ISBN-13
+  publisher: string;
+  pubYear: number | null;
+  currentPage: number | null; // physical books: where she is
+  notes: string;
 }
 
 export interface Shelf {
@@ -69,7 +80,10 @@ export type ReaderFont = 'serif' | 'sans' | 'mono';
 
 export interface AppSettings {
   theme: ThemeKey;
-  layout: 'shelf' | 'grid';
+  layout: 'shelf' | 'grid' | 'list' | 'wall';
+  woodType: 'auto' | 'walnut' | 'oak' | 'cherry' | 'ebony' | 'pine';
+  wallpaper: 'plain' | 'stripes' | 'dots' | 'panel';
+  lighting: 'warm' | 'candle' | 'moon' | 'dim';
   reducedMotion: boolean;
   readerTheme: ReaderTheme;
   readerFontSize: number; // percent, 70..220
@@ -150,6 +164,9 @@ export const DEFAULT_PROFILE: TasteProfile = {
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'walnut',
   layout: 'shelf',
+  woodType: 'auto',
+  wallpaper: 'plain',
+  lighting: 'warm',
   reducedMotion: false,
   readerTheme: 'light',
   readerFontSize: 100,

@@ -51,7 +51,7 @@ export function CabinetScreen(): React.JSX.Element {
             {memoryCards.map(c => {
               const b = books.find(x => x.id === c.bookId);
               if (!b) return null;
-              const look = spineLook(b, t.spines);
+              const look = spineLook(b);
               return (
                 <View key={c.bookId} style={{ flexDirection: 'row', backgroundColor: t.panel, borderRadius: 14, marginBottom: 14, borderWidth: 1, borderColor: t.woodDark, overflow: 'hidden' }}>
                   <View style={{ width: 14, backgroundColor: look.color }} />

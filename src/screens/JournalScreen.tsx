@@ -4,6 +4,7 @@ import { useStore } from '../app/AppContext';
 import { Btn, Chip, ChipRow, Empty, Field, H, Label, Stars } from '../components/ui';
 import * as repo from '../db/repo';
 import { JournalEntry, MOODS } from '../domain/types';
+import { journalPrompts } from '../domain/prompts';
 
 interface Draft { id: string | null; bookId: string | null; body: string; mood: string | null; rating: number | null; tags: string }
 const blank: Draft = { id: null, bookId: null, body: '', mood: null, rating: null, tags: '' };
@@ -68,6 +69,13 @@ export function JournalScreen(): React.JSX.Element {
                 <ChipRow>
                   <Chip label="No book" on={d.bookId === null} onPress={() => setD({ ...d, bookId: null })} />
                   {books.map(b => <Chip key={b.id} label={b.title} on={d.bookId === b.id} onPress={() => setD({ ...d, bookId: b.id })} />)}
+                </ChipRow>
+                <Label>NEED INSPIRATION? TAP A PROMPT</Label>
+                <ChipRow>
+                  {journalPrompts({
+                    book: books.find(b => b.id === d.bookId) ?? books.find(b => b.status === 'reading') ?? books.find(b => b.status === 'finished') ?? null,
+                    mood: d.mood, seed: Math.floor(Date.now() / 86400000),
+                  }).map(p => <Chip key={p} label={p} on={false} onPress={() => setD({ ...d, body: d.body ? `${d.body}\n\n${p}\n` : `${p}\n` })} />)}
                 </ChipRow>
                 <Field label="Your thoughts" value={d.body} onChangeText={x => setD({ ...d, body: x })} multiline
                   style={{ minHeight: 120, textAlignVertical: 'top' }} />

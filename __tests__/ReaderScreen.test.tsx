@@ -29,27 +29,16 @@ const db = {
   all: async (sql: string, p: any[] = []) => raw.prepare(sql).all(...p),
   run: async (sql: string, p: any[] = []) => { raw.prepare(sql).run(...p); },
 };
-const flush = async (): Promise<void> => {
-  await act(async () => {
-    await new Promise(r => setTimeout(r, 20));
-  });
-};
+const flush = async (): Promise<void> => { await act(async () => { await new Promise(r => setTimeout(r, 20)); }); };
 const emit = async (m: object): Promise<void> => {
-  await act(async () => {
-    holder.props.onMessage({ nativeEvent: { data: JSON.stringify(m) } });
-  });
+  await act(async () => { holder.props.onMessage({ nativeEvent: { data: JSON.stringify(m) } }); });
   await flush();
 };
 const decode = (s: string): any => JSON.parse(s.slice('window.__rn('.length, s.lastIndexOf(');true;')));
 const json = (r: ReactTestRenderer.ReactTestRenderer): string => JSON.stringify(r.toJSON());
 const byLabel = (r: ReactTestRenderer.ReactTestRenderer, label: string): ReactTestInstance =>
   r.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')[0];
-const press = async (n: ReactTestInstance): Promise<void> => {
-  await act(async () => {
-    n.props.onPress();
-  });
-  await flush();
-};
+const press = async (n: ReactTestInstance): Promise<void> => { await act(async () => { n.props.onPress(); }); await flush(); };
 
 let book: Book;
 let renderer: ReactTestRenderer.ReactTestRenderer;
@@ -62,24 +51,14 @@ beforeAll(async () => {
   expect(book.id).toBe(id);
   await act(async () => {
     renderer = ReactTestRenderer.create(
-      <SafeAreaProvider>
-        <AppProvider>
-          <ReaderScreen book={book} onClose={onClose} />
-        </AppProvider>
-      </SafeAreaProvider>
-    );
+      <SafeAreaProvider><AppProvider><ReaderScreen book={book} onClose={onClose} /></AppProvider></SafeAreaProvider>);
   });
   await flush();
 }, 30000);
 
 afterAll(async () => {
-  await act(async () => {
-    if (renderer) {
-      renderer.unmount();
-    }
-  });
+  await act(async () => { if (renderer) renderer.unmount(); });
   await flush();
-  jest.clearAllTimers();
 }, 30000);
 
 test('opening a to-be-read book marks it as reading', async () => {

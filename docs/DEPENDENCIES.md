@@ -20,6 +20,8 @@ Dev only: typescript, jest, eslint, @types/node (to run SQLite tests with Node's
 | Package | Milestone | Why | To verify |
 | --- | --- | --- | --- |
 | react-native-pdf 7.0.5 + react-native-blob-util 1.2.0 | 2b | PDF rendering | **Highest risk.** react-native-pdf's Gradle file pins AGP 7.4.2 and pulls its PDF engine from JitPack (an extra, sometimes flaky repository). Both MIT, last published 2026-08 and 2026-11. Will be added only after the first green build, so a failure can be isolated. Fallback if it will not build: PDF.js inside the existing WebView (no extra native code) |
-| @notifee/react-native | 3 | Local notifications | Licence and RN 0.89 compatibility |
+| react-native-vision-camera 5.2.5 (+ react-native-nitro-image, react-native-nitro-modules) | M4C | Camera and barcode scanning | MIT, published 2026-11. Peer modules add native code: highest-risk addition after the PDF library |
+| @react-native-ml-kit/text-recognition 2.0.0 | M4C | On-device cover OCR | MIT, published 2025-09, wraps Google ML Kit (free, offline, Latin script) |
+| @notifee/react-native | M5 | Local notifications | Licence and RN 0.89 compatibility |
 
 Anything that fails verification will be replaced, not forced in.

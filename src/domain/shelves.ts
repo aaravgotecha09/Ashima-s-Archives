@@ -14,7 +14,7 @@ export function matchesQuery(b: Book, q: string): boolean {
 }
 
 /**
- * Builds the visible shelves: Currently Reading, Favourites, To Be Read, one per primary genre,
+ * Builds the visible shelves: Currently Reading, Favourites, Hard-Copy Books, To Be Read, one per primary genre,
  * Paused, Finished, then the user's custom shelves (always shown, even when empty).
  * While searching, empty built-in shelves are hidden.
  */
@@ -29,6 +29,7 @@ export function buildShelves(
 
   push('reading', 'Currently Reading', visible.filter(b => b.status === 'reading'));
   push('favourites', 'Favourites', visible.filter(b => b.favourite));
+  push('hardcopy', 'Hard-Copy Books', visible.filter(b => b.format === 'physical'));
   push('tbr', 'To Be Read', visible.filter(b => b.status === 'tbr'));
 
   const genres = new Map<string, Book[]>();

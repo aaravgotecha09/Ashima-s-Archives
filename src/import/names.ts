@@ -1,6 +1,6 @@
-import type { BookFormat } from '../domain/types';
+import type { DigitalFormat } from '../domain/types';
 
-export function detectFormat(name: string): BookFormat | null {
+export function detectFormat(name: string): DigitalFormat | null {
   const n = name.toLowerCase();
   if (n.endsWith('.epub')) return 'epub';
   if (n.endsWith('.pdf')) return 'pdf';

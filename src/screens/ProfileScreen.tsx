@@ -5,6 +5,7 @@ import { Btn, Chip, ChipRow, Field, H, Label } from '../components/ui';
 import * as repo from '../db/repo';
 import { GENRES, LengthPref, MOODS, TasteProfile, ThemeKey } from '../domain/types';
 import { THEMES } from '../theme/themes';
+import { LIGHTING, WALLPAPERS, WOODS } from '../theme/shelfStyle';
 
 const LENGTHS: { key: LengthPref; label: string }[] = [
   { key: 'any', label: 'Any length' }, { key: 'short', label: 'Short (<250 pp)' },
@@ -36,7 +37,7 @@ export function ProfileScreen(): React.JSX.Element {
         { text: 'Reset', style: 'destructive', onPress: async () => { await repo.resetTaste(db); await reload(); } }]);
   };
 
-  const setS = async (k: 'theme' | 'reducedMotion' | 'userName', v: string | boolean): Promise<void> => {
+  const setS = async (k: 'theme' | 'reducedMotion' | 'userName' | 'woodType' | 'wallpaper' | 'lighting', v: string | boolean): Promise<void> => {
     await repo.setSetting(db, k, v);
     await reload();
   };
@@ -61,6 +62,21 @@ export function ProfileScreen(): React.JSX.Element {
         <H size={22}>{'\n'}Welcome message</H>
         <Field label="Your name (shown on the opening screen)" value={name} onChangeText={setName} maxLength={30} />
         <Btn label="Save name" kind="ghost" onPress={() => setS('userName', name.trim())} />
+
+        <H size={22}>{'\n'}Shelf style</H>
+        <Label>WOOD</Label>
+        <ChipRow>
+          <Chip label="Match theme" on={settings.woodType === 'auto'} onPress={() => setS('woodType', 'auto')} />
+          {(Object.keys(WOODS) as (keyof typeof WOODS)[]).map(k => <Chip key={k} label={WOODS[k].name} on={settings.woodType === k} onPress={() => setS('woodType', k)} />)}
+        </ChipRow>
+        <Label>WALLPAPER</Label>
+        <ChipRow>
+          {(Object.keys(WALLPAPERS) as (keyof typeof WALLPAPERS)[]).map(k => <Chip key={k} label={WALLPAPERS[k]} on={settings.wallpaper === k} onPress={() => setS('wallpaper', k)} />)}
+        </ChipRow>
+        <Label>LIGHTING</Label>
+        <ChipRow>
+          {(Object.keys(LIGHTING) as (keyof typeof LIGHTING)[]).map(k => <Chip key={k} label={LIGHTING[k].name} on={settings.lighting === k} onPress={() => setS('lighting', k)} />)}
+        </ChipRow>
 
         <H size={22}>{'\n'}Appearance</H>
         <ChipRow>

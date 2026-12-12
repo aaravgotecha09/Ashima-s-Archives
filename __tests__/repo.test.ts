@@ -98,11 +98,11 @@ test('taste profile, feedback, settings persist; resetTaste clears learning only
   await repo.addFeedback(db, bid, 'like', null, 5);
   expect(await repo.listFeedback(db)).toHaveLength(1);
 
-  expect(await repo.getSettings(db)).toEqual({ theme: 'walnut', layout: 'shelf', reducedMotion: false, readerTheme: 'light', readerFontSize: 100, readerFont: 'serif', readerLineHeight: 150, readerMargin: 16, userName: 'Ashima', monthlyGoal: 2, yearlyGoal: 24 });
+  expect(await repo.getSettings(db)).toEqual({ theme: 'walnut', layout: 'shelf', woodType: 'auto', wallpaper: 'plain', lighting: 'warm', reducedMotion: false, readerTheme: 'light', readerFontSize: 100, readerFont: 'serif', readerLineHeight: 150, readerMargin: 16, userName: 'Ashima', monthlyGoal: 2, yearlyGoal: 24 });
   await repo.setSetting(db, 'theme', 'paper');
   await repo.setSetting(db, 'reducedMotion', true);
   await repo.setSetting(db, 'theme', 'midnight');
-  expect(await repo.getSettings(db)).toEqual({ theme: 'midnight', layout: 'shelf', reducedMotion: true, readerTheme: 'light', readerFontSize: 100, readerFont: 'serif', readerLineHeight: 150, readerMargin: 16, userName: 'Ashima', monthlyGoal: 2, yearlyGoal: 24 });
+  expect(await repo.getSettings(db)).toEqual({ theme: 'midnight', layout: 'shelf', woodType: 'auto', wallpaper: 'plain', lighting: 'warm', reducedMotion: true, readerTheme: 'light', readerFontSize: 100, readerFont: 'serif', readerLineHeight: 150, readerMargin: 16, userName: 'Ashima', monthlyGoal: 2, yearlyGoal: 24 });
 
   await repo.resetTaste(db, 99);
   expect(await repo.listFeedback(db)).toEqual([]);
@@ -234,4 +234,100 @@ test('achievements unlock once; profile settings persist and clamp', async () =>
   expect(await repo.getSettings(db)).toMatchObject({ userName: 'Ashima', monthlyGoal: 1, yearlyGoal: 365 });
   await repo.setSetting(db, 'userName', '');
   expect((await repo.getSettings(db)).userName).toBe('');
+});
+
+test('cover design round-trips and migration 4 upgrades a version-3 database', async () => {
+  const db = await fresh();
+  const id = await repo.addBook(db, { title: 'A', format: 'epub', filePath: '/a' });
+  let [b] = await repo.listBooks(db);
+  expect(b.cover).toBeNull();
+  await repo.updateBook(db, { ...b, cover: { palette: 3, pattern: 'frame', symbol: '🐉' } });
+  [b] = await repo.listBooks(db);
+  expect(b.cover).toEqual({ palette: 3, pattern: 'frame', symbol: '🐉' });
+  await repo.updateBook(db, { ...b, cover: null });
+  expect((await repo.listBooks(db))[0].cover).toBeNull();
+
+  const old = createTestDb();
+  await old.run('PRAGMA foreign_keys = ON');
+  for (const v of [0, 1, 2]) { for (const st of MIGRATIONS[v]) await old.run(st); }
+  await old.run('PRAGMA user_version = 3');
+  await old.run("INSERT INTO books (id,title,format,file_path,created_at) VALUES ('x','Old','epub','/x',1)");
+  await migrate(old);
+  expect((await repo.listBooks(old))[0]).toMatchObject({ title: 'Old', cover: null });
+  expect(id).toBeTruthy();
+});
+
+test('layout, wood, wallpaper and lighting settings persist and fall back safely', async () => {
+  const db = await fresh();
+  await repo.setSetting(db, 'layout', 'wall');
+  await repo.setSetting(db, 'woodType', 'ebony');
+  await repo.setSetting(db, 'wallpaper', 'panel');
+  await repo.setSetting(db, 'lighting', 'moon');
+  expect(await repo.getSettings(db)).toMatchObject({ layout: 'wall', woodType: 'ebony', wallpaper: 'panel', lighting: 'moon' });
+  await repo.setSetting(db, 'woodType', 'plastic');
+  await repo.setSetting(db, 'layout', 'carousel');
+  expect(await repo.getSettings(db)).toMatchObject({ layout: 'shelf', woodType: 'auto' });
+});
+
+describe('physical books (M4B)', () => {
+  test('addPhysicalBook stores format physical, ownership owned, no file, normalised ISBN, and every optional field', async () => {
+    const db = await fresh();
+    const id = await repo.addPhysicalBook(db, {
+      title: '  Dune ', author: ' Frank Herbert ', genres: ['Sci-Fi'], isbn: '0-441-17271-7', publisher: ' Ace ', pubYear: 1965,
+      pages: 612, currentPage: 100, description: 'Desert planet', notes: 'Gift from mum', cover: { palette: 3, pattern: 'frame', symbol: '🐉' }, favourite: true,
+    });
+    const [b] = await repo.listBooks(db);
+    expect(b).toMatchObject({
+      id, title: 'Dune', author: 'Frank Herbert', format: 'physical', filePath: null, ownership: 'owned', genres: ['Sci-Fi'],
+      isbn: '9780441172719', publisher: 'Ace', pubYear: 1965, pages: 612, currentPage: 100, status: 'reading',
+      description: 'Desert planet', notes: 'Gift from mum', favourite: true, cover: { palette: 3, pattern: 'frame', symbol: '🐉' },
+    });
+  });
+
+  test('status follows the page: none = not started, partway = reading, last page = finished with a finish date', async () => {
+    const db = await fresh();
+    await repo.addPhysicalBook(db, { title: 'A' }, 10);
+    await repo.addPhysicalBook(db, { title: 'B', pages: 200, currentPage: 50 }, 10);
+    await repo.addPhysicalBook(db, { title: 'C', pages: 200, currentPage: 200 }, 77);
+    await repo.addPhysicalBook(db, { title: 'D', pages: 200, currentPage: 999 }, 10); // clamped
+    const by = Object.fromEntries((await repo.listBooks(db)).map(b => [b.title, b]));
+    expect(by.A).toMatchObject({ status: 'tbr', currentPage: null, finishedAt: null });
+    expect(by.B).toMatchObject({ status: 'reading', currentPage: 50 });
+    expect(by.C).toMatchObject({ status: 'finished', finishedAt: 77 });
+    expect(by.D).toMatchObject({ currentPage: 200, status: 'finished' });
+  });
+
+  test('a blank or invalid ISBN is stored as none; two books may both have none; a repeated ISBN is rejected', async () => {
+    const db = await fresh();
+    await repo.addPhysicalBook(db, { title: 'A', isbn: '' });
+    await repo.addPhysicalBook(db, { title: 'B', isbn: '123' });
+    await repo.addPhysicalBook(db, { title: 'C', isbn: '9780441172719' });
+    await expect(repo.addPhysicalBook(db, { title: 'D', isbn: '0441172717' })).rejects.toBeTruthy(); // same book as ISBN-10
+    expect((await repo.listBooks(db)).filter(b => b.isbn === null)).toHaveLength(2);
+  });
+
+  test('updating a hard copy persists page, notes and the other fields; it can be shelved, favourited and deleted', async () => {
+    const db = await fresh();
+    const id = await repo.addPhysicalBook(db, { title: 'A', pages: 300 });
+    let [b] = await repo.listBooks(db);
+    await repo.updateBook(db, { ...b, currentPage: 120, status: 'reading', notes: 'Page 120 is where it gets good', publisher: 'Penguin', pubYear: 2001, favourite: true, rating: 4 });
+    [b] = await repo.listBooks(db);
+    expect(b).toMatchObject({ currentPage: 120, status: 'reading', notes: 'Page 120 is where it gets good', publisher: 'Penguin', pubYear: 2001, favourite: true, rating: 4, format: 'physical', filePath: null });
+    const shelf = await repo.createShelf(db, 'Comfort Reads');
+    await repo.addToShelf(db, shelf, id);
+    expect((await repo.listShelfBooks(db)).map(x => x.bookId)).toEqual([id]);
+    await repo.updateBook(db, { ...b, currentPage: 300, status: 'finished' }, 999);
+    expect((await repo.listBooks(db))[0].finishedAt).toBe(999);
+    await repo.deleteBook(db, id);
+    expect(await repo.listShelfBooks(db)).toEqual([]);
+  });
+
+  test('digital books are unaffected: they still need a file and keep their format', async () => {
+    const db = await fresh();
+    const id = await repo.addBook(db, { title: 'Digital', format: 'pdf', filePath: '/d.pdf' });
+    await repo.addPhysicalBook(db, { title: 'Hard' });
+    const books = await repo.listBooks(db);
+    expect(books.find(b => b.id === id)).toMatchObject({ format: 'pdf', filePath: '/d.pdf', ownership: 'owned', isbn: null, currentPage: null, notes: '' });
+    expect(books.find(b => b.title === 'Hard')?.format).toBe('physical');
+  });
 });

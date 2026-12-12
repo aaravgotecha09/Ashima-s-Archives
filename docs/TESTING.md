@@ -6,7 +6,7 @@
 | Suite | What it proves |
 | --- | --- |
 | `recommender.test.ts` | Cold start flagged; genre, mood, author, length, avoid and feedback behave as documented; finished/reading excluded; diversity; reasons come from real matches; similarTo and surpriseMe filters |
-| `repo.test.ts` | Migrations idempotent and a version-1 database upgrades to version 2 keeping its data; sessions, memory cards, typography settings, finish dates (stamped once, backfilled by migration 3), achievements; every table exists; book/shelf/journal/profile/settings CRUD; JSON list round-trips; shelf reorder; cascades; CHECK constraints reject bad ratings; reset clears only learning data. Runs the real SQL on real SQLite (Node's `node:sqlite`) |
+| `repo.test.ts` | Migrations idempotent and a version-1 database upgrades to version 2 keeping its data; sessions, memory cards, typography settings, cover designs and migration 4, finish dates (stamped once, backfilled by migration 3), achievements; every table exists; book/shelf/journal/profile/settings CRUD; JSON list round-trips; shelf reorder; cascades; CHECK constraints reject bad ratings; reset clears only learning data. Runs the real SQL on real SQLite (Node's `node:sqlite`) |
 | `App.test.tsx` | Boots the whole app in Jest with the real SQL on SQLite and mocked native modules: seeded shelves and spines render, search filters, the import flow adds a book and skips unsupported files, all four tabs render, Discover shows real reasons, profile and theme changes persist |
 | `reader.protocol.test.ts` | WebView message parsing rejects malformed input; messages to the page cannot break out of the script; the committed offline reader page matches its sources |
 | `ReaderScreen.test.tsx` | With the WebView stubbed and simulated messages: file streamed to the page, progress and chapter saved, percentage not reset to 0 before locations exist, bookmark toggle, highlight stored and drawn, theme and font size persisted, finishing marks the book Finished |
@@ -14,12 +14,19 @@
 | `quotes.test.ts`, `stats.test.ts` | Quote search rules; duration formatting and per-book totals |
 | `gamification.test.ts` | Streak rules (5-minute days, today still open, broken streaks, month boundaries), XP and level thresholds, tree stages, achievements, weekly quests with Monday start, goals by finish date, 12-week calendar bins, Wrapped for a month, a year and an empty period, Book DNA, timeline |
 | `YouScreen.test.tsx` | Progress screen from real seeded data, achievements persisted once, goal change persists, Wrapped, Book DNA and Taste sections render, welcome name saved |
+| `library-logic.test.ts` | Cover designs and validation, spine colour follows the cover, smart-search parsing (colour, genre, mood, status, favourite, rating, length, leftover words), journal prompts, shelf palettes |
+| `Library.test.tsx` | All four views and the saved choice, smart search on the shelf, long-press preview and add/remove from a shelf, free-text Discover with reasons, the cover designer's output |
+| `migration5.test.ts` | The physical-book migration against a populated database: all rows kept in all tables, fields unchanged, constraints, ISBN uniqueness, failure rollback, simulated data loss detected, broken references detected, atomic version bump, fresh install equals upgrade |
+| `physical.test.ts` | ISBN validation and ISBN-10 to 13, duplicate detection rules, page progress and automatic status, form validation, Hard-Copy shelf, search words, recommender with hard copies and reread mode |
+| `PhysicalBook.test.tsx` | The full Add Physical Book flow on screen: validation messages, saved as PHYSICAL/OWNED with no file, spine indicator, both duplicate warnings, progress percentage and automatic status, favourites and custom shelves, digital books untouched, Discover reread |
 | `shelves.test.ts` | Automatic shelf grouping, custom shelf ordering, search filtering, filename helpers |
 
 ## Browser test of the reader page (manual, `e2e/reader_browser_test.py`)
 Runs the actual reader page (EPUB.js included) in headless Chromium at phone size against a generated EPUB: renders, reads metadata and contents, tap zones turn pages, locations and percentage, jump to chapter, text selection, highlight drawn and removed, dark theme and text size applied, resume at saved position, non-EPUB file reports an error. 23 of 23 pass (includes font family, line height, margins applied to the container, AMOLED black). It also caught that body padding made the next page leak into the margin; margins now live on the container. This found and fixed two real bugs (tap zones measured against the wrong width; no error for a bad file).
 
 ## Not automatically tested (needs a device)
+- The migration on the phone's real SQLite engine (op-sqlite). Same SQL is tested on Node's SQLite, and the migration verifies row counts itself and rolls back if anything differs.
+- How the hard-copy bookplate, ribbon and seal look on a real screen.
 - How the progress tree, calendar grid, badges and welcome animation look and feel on a real screen (tests check their data and text, not pixels).
 - Time-zone and midnight behaviour on the phone; streaks and calendars use the phone's local time.
 - op-sqlite native module on Android (the adapter is 10 lines; the SQL itself is tested).

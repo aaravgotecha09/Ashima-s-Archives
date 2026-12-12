@@ -5,20 +5,9 @@ a reading journal, and a recommendation engine that runs entirely on the phone.
 
 No accounts, no ads, no paid services, no API keys. In the release build the app declares no internet permission.
 
-## Status: Milestone 4 (stats and gamification) of 8
+## Status: Milestone 4B done (7 of 17 milestones)
 
-| Milestone | Scope | State |
-| --- | --- | --- |
-| 0 | Project, Gradle, GitHub Actions APK build | Done, awaiting first CI run |
-| 1 | App shell, wooden bookshelf, local database, import, journal, taste profile, recommender v1 | Done, see "Tested" below |
-| 2a | EPUB reader (EPUB.js in a WebView): saved position, bookmarks, highlights, notes, themes, font size | Done, see docs/TESTING.md for what is verified |
-| 3 | Reading sessions and timer, Memory Cabinet (archive card per finished book), Quote Vault, reader typography and AMOLED theme | Done, see docs/TESTING.md |
-| 4 | Reading stats and gamification: streaks, XP and levels, progress tree, achievements, quests, goals, calendar, Wrapped, Book DNA, timeline, library decorations, welcome animation | Done, see docs/TESTING.md |
-| 2b | PDF reader (react-native-pdf, or PDF.js fallback) | Waiting for the first green APK build; see docs/DEPENDENCIES.md |
-| 5 | Local notification reminders (notifee) | Not started |
-| 6 | Native Kotlin Do Not Disturb module (notification-policy permission, no Accessibility Service) | Not started |
-| 7 | Recommender v2 (cover colours, EPUB metadata, richer signals) | Not started |
-| 8 | Polish, accessibility pass, backup/export | Not started |
+The full plan, with every milestone, its status and which one produces the final APK, is in `docs/ROADMAP.md`. The final release APK comes from Milestone 11.
 
 ## What works in Milestone 1
 
@@ -59,6 +48,41 @@ All computed on the phone from your own reading data. The Profile tab is now **Y
 - Taste and settings: your previous Profile screen, plus the name used in the opening message ("Welcome back, Ashima").
 - Library: unlocked decorations and your current streak appear in the header.
 - XP is based on minutes read, not pages, because EPUBs have no fixed pages.
+
+## What works in Milestone 4A
+
+- Four library views: shelves, grid, list, cover wall.
+- Generated covers for every book and a cover designer (colour, pattern, symbol); the spine takes its colour from the cover.
+- Shelf style: wood (match theme, walnut, oak, cherry, ebony, pine), wallpaper (plain, stripes, dots, panelled), lighting (warm lamp, candlelight, moonlight, dimmed).
+- Long-press a book for a preview card (title, author, rating, progress, add to shelf).
+- Smart search in the Library: "blue romance", "unread fantasy", "my favourites". Free-text mood search in Discover: "something that makes me cry". Both are keyword rules, offline, not AI.
+- Journal prompts from templates.
+
+## What works in Milestone 4B: Physical (hard-copy) books
+
+For books she owns on paper, with no EPUB or PDF.
+
+- Library has an **Add Physical Book** button. Fields: title, author, genre, ISBN, publisher, publication year, total pages, current page, description, personal notes, and a cover (automatic, or design one with the cover designer).
+- Stored as format PHYSICAL and ownership OWNED, with no file. Existing EPUB and PDF books are not affected.
+- Progress: enter the current page and total pages; the percentage is calculated. Choose Not started, Reading or Finished; typing a page starts Reading automatically, and the last page finishes the book. Saved in SQLite.
+- Same wooden shelves as digital books, with a hard-copy indicator (a brass "HC" bookplate and red ribbon on the spine, an "HC" seal on covers) and the label "One of your hard-copy books". They also appear on an automatic Hard-Copy Books shelf.
+- Can be favourites, sit on custom shelves and in any genre shelf, and are found by smart search ("my hard copy fantasy").
+- Recommendations include them (genres, ratings, reading history, page count). Discover has "Something new to read" and "Reread one I own". The engine only ever suggests books already in her library, so it never suggests a book she owns as a new purchase.
+- Duplicate check: ISBN first (ISBN-10 and ISBN-13 are treated as the same), otherwise title and author. An ISBN match offers only "Open existing". A title and author match also offers "Add anyway" (it may be a different edition).
+- Safe database migration (schema version 5). See `docs/DATABASE.md` for the schema changes and the safety design.
+- Not yet: camera scanning of covers or barcodes (Milestone 4C). There is no scan button until it works.
+- Hard copies do not record reading sessions or minutes, so they count toward finished books and goals but not toward reading time or streaks.
+
+## Build the APK with GitHub Actions
+
+Short version (full steps with screenshots-free detail in `docs/GUIDE.md`, section 4):
+
+1. Push this folder to a GitHub repository (`git init -b main`, `git add -A`, `git commit`, `git remote add origin ...`, `git push -u origin main`).
+2. Open the repository, tab **Actions**, workflow **Build Android APK**, **Run workflow** (it also runs on every push to `main`).
+3. The workflow runs typecheck, all tests, a JavaScript bundle check, then Gradle. When green, download **ashimas-archive-debug-apk** (and **ashimas-archive-release-apk** if present) from the run's Artifacts.
+4. Install the APK on the phone. Installing over an older build keeps your data; the database upgrades itself on first launch.
+
+If a run fails, send the last ~80 lines of the failed step.
 
 ## Not built yet (so no buttons for it exist)
 

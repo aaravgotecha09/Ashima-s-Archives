@@ -3,6 +3,9 @@ import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, View } 
 import { useStore } from '../app/AppContext';
 import * as repo from '../db/repo';
 import { Book, BookStatus, GENRES, MOODS, STATUS_LABEL } from '../domain/types';
+import { applyPage, findDuplicate, HARD_COPY_LABEL, normalizeIsbn, percentLabel, progressOf, validateDraft } from '../domain/physical';
+import { CoverArt } from './CoverArt';
+import { CoverCreator } from './CoverCreator';
 import { Btn, Chip, ChipRow, Field, H, Label, Stars } from './ui';
 
 const toggle = (a: string[], v: string): string[] => (a.includes(v) ? a.filter(x => x !== v) : [...a, v]);
@@ -10,15 +13,22 @@ const splitTags = (s: string): string[] =>
   Array.from(new Set(s.split(',').map(x => x.trim()).filter(Boolean)));
 
 export function BookDetail(props: { book: Book | null; onClose: () => void }): React.JSX.Element {
-  const { theme: t, db, shelves, shelfBooks, reload, openReader, openCard, progress } = useStore();
+  const { theme: t, db, books, shelves, shelfBooks, reload, openReader, openCard, progress } = useStore();
   const [b, setB] = useState<Book | null>(props.book);
   const [tags, setTags] = useState('');
   const [pages, setPages] = useState('');
+  const [designing, setDesigning] = useState(false);
+  const [ph, setPh] = useState({ isbn: '', publisher: '', year: '', current: '' }); // hard-copy text fields
 
   useEffect(() => {
     setB(props.book);
     setTags(props.book?.tags.join(', ') ?? '');
     setPages(props.book?.pages != null ? String(props.book.pages) : '');
+    setPh({
+      isbn: props.book?.isbn ?? '', publisher: props.book?.publisher ?? '',
+      year: props.book?.pubYear != null ? String(props.book.pubYear) : '',
+      current: props.book?.currentPage != null ? String(props.book.currentPage) : '',
+    });
     // Only reset when a different book is opened, so a data reload (e.g. toggling a shelf)
     // does not wipe unsaved edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -28,19 +38,46 @@ export function BookDetail(props: { book: Book | null; onClose: () => void }): R
   const book = b;
   const set = (p: Partial<Book>): void => setB({ ...book, ...p });
 
+  const physical = book.format === 'physical';
+
   const save = async (): Promise<void> => {
     const n = parseInt(pages, 10);
-    const status = book.status;
-    await repo.updateBook(db, {
+    let next: Book = {
       ...book, tags: splitTags(tags), pages: Number.isFinite(n) && n > 0 ? n : null,
-      lastReadAt: status === 'reading' ? Date.now() : book.lastReadAt,
-    });
+      lastReadAt: book.status === 'reading' ? Date.now() : book.lastReadAt,
+    };
+    if (physical) {
+      const problem = validateDraft({ title: book.title, author: book.author, isbn: ph.isbn, publisher: ph.publisher, year: ph.year, pages, currentPage: ph.current });
+      if (problem) { Alert.alert('Please check the details', problem); return; }
+      const dup = findDuplicate(books, { isbn: ph.isbn, title: book.title, author: book.author }, book.id);
+      if (dup?.reason === 'isbn') { Alert.alert('ISBN already in your library', `"${dup.book.title}" already has this ISBN.`); return; }
+      next = { ...next, isbn: normalizeIsbn(ph.isbn), publisher: ph.publisher.trim(), pubYear: ph.year.trim() ? Number(ph.year) : null };
+    }
+    try {
+      await repo.updateBook(db, next);
+    } catch (e) {
+      Alert.alert('Could not save', e instanceof Error ? e.message : String(e));
+      return;
+    }
     await reload();
     props.onClose();
   };
 
+  const onCurrentPage = (x: string): void => {
+    setPh({ ...ph, current: x });
+    const n = x.trim() === '' ? null : Number(x);
+    if (n === null || (Number.isFinite(n) && n >= 0)) setB(applyPage(book, n));
+  };
+  const onTotalPages = (x: string): void => {
+    setPages(x);
+    const n = parseInt(x, 10);
+    set({ pages: Number.isFinite(n) && n > 0 ? n : null });
+  };
+
   const remove = (): void => {
-    Alert.alert('Delete this book?', `"${book.title}" will be removed from your library and its copy deleted from this app. This cannot be undone.`, [
+    Alert.alert('Delete this book?', physical
+      ? `"${book.title}" will be removed from your library, along with its shelf placements, notes and highlights. This cannot be undone.`
+      : `"${book.title}" will be removed from your library and its copy deleted from this app. This cannot be undone.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: async () => { await repo.deleteBook(db, book.id); await reload(); props.onClose(); } },
     ]);
@@ -59,8 +96,19 @@ export function BookDetail(props: { book: Book | null; onClose: () => void }): R
         <View style={{ backgroundColor: t.panel, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '92%' }}>
           <ScrollView contentContainerStyle={{ padding: 18 }} keyboardShouldPersistTaps="handled">
             <H size={22}>Book details</H>
-            <Text style={{ color: t.textMuted, marginBottom: 10 }}>{book.format.toUpperCase()} · stored privately in this app</Text>
-            {book.format === 'epub' ? (
+            <Text style={{ color: t.textMuted, marginBottom: physical ? 2 : 10 }}>
+              {physical ? 'HARD COPY · owned · no file needed' : `${book.format.toUpperCase()} · stored privately in this app`}
+            </Text>
+            {physical && <Text style={{ color: t.accent, marginBottom: 10 }}>{`🎁 ${HARD_COPY_LABEL}`}</Text>}
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+              <CoverArt book={book} width={72} />
+              <View style={{ flex: 1, marginLeft: 14 }}>
+                <Text style={{ color: t.textMuted, marginBottom: 8 }}>{book.cover ? 'Your custom cover. The spine on your shelf matches it.' : 'Automatic cover. Design your own if this book has none.'}</Text>
+                <Btn label="Design cover" kind="ghost" onPress={() => setDesigning(true)} />
+              </View>
+            </View>
+            <CoverCreator book={book} visible={designing} onClose={() => setDesigning(false)} onApply={c => set({ cover: c })} />
+            {physical ? null : book.format === 'epub' ? (
               <Btn
                 label={(() => {
                   const pr = progress.find(x => x.bookId === book.id);
@@ -75,12 +123,27 @@ export function BookDetail(props: { book: Book | null; onClose: () => void }): R
             )}
             <Field label="Title" value={book.title} onChangeText={x => set({ title: x })} />
             <Field label="Author" value={book.author} onChangeText={x => set({ author: x })} />
-            <Field label="Pages (helps length-based suggestions)" value={pages} onChangeText={setPages} keyboardType="number-pad" />
+            {physical && (
+              <>
+                <Field label="ISBN" value={ph.isbn} onChangeText={x => setPh({ ...ph, isbn: x })} autoCapitalize="characters" />
+                <Field label="Publisher" value={ph.publisher} onChangeText={x => setPh({ ...ph, publisher: x })} />
+                <Field label="Publication year" value={ph.year} onChangeText={x => setPh({ ...ph, year: x })} keyboardType="number-pad" />
+              </>
+            )}
+            <Field label={physical ? 'Total pages' : 'Pages (helps length-based suggestions)'} value={pages} onChangeText={onTotalPages} keyboardType="number-pad" />
+            {physical && (
+              <>
+                <Field label="Current page" value={ph.current} onChangeText={onCurrentPage} keyboardType="number-pad" />
+                <Text accessibilityLabel="Reading progress" style={{ color: t.accent, marginBottom: 12 }}>
+                  {book.pages && book.currentPage != null ? `${percentLabel(progressOf(book, []))} read · page ${book.currentPage} of ${book.pages}` : 'Enter the current and total pages to see your progress.'}
+                </Text>
+              </>
+            )}
 
             <Label>STATUS</Label>
             <ChipRow>
               {(Object.keys(STATUS_LABEL) as BookStatus[]).map(s => (
-                <Chip key={s} label={STATUS_LABEL[s]} on={book.status === s} onPress={() => set({ status: s })} />
+                <Chip key={s} label={physical && s === 'tbr' ? 'Not started' : STATUS_LABEL[s]} on={book.status === s} onPress={() => set({ status: s })} />
               ))}
             </ChipRow>
 
@@ -95,6 +158,12 @@ export function BookDetail(props: { book: Book | null; onClose: () => void }): R
             <Label>MOODS THIS BOOK FITS</Label>
             <ChipRow>{MOODS.map(m => <Chip key={m} label={m} on={book.moods.includes(m)} onPress={() => set({ moods: toggle(book.moods, m) })} />)}</ChipRow>
             <Field label="Tags (comma separated)" value={tags} onChangeText={setTags} autoCapitalize="none" />
+            {physical && (
+              <>
+                <Field label="Description" value={book.description} onChangeText={x => set({ description: x })} multiline style={{ minHeight: 70, textAlignVertical: 'top' }} />
+                <Field label="Personal notes" value={book.notes} onChangeText={x => set({ notes: x })} multiline style={{ minHeight: 70, textAlignVertical: 'top' }} />
+              </>
+            )}
 
             <Label>CUSTOM SHELVES</Label>
             {shelves.length === 0 ? (

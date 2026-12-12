@@ -30,6 +30,8 @@ export interface RecommendOptions {
   lengthPref?: LengthPref;
   limit?: number;
   includeFinished?: boolean;
+  /** 'reread' recommends books she owns and has already finished; 'new' (default) recommends unread ones. */
+  mode?: 'new' | 'reread';
 }
 
 const norm = (s: string): string => s.trim().toLowerCase();
@@ -45,6 +47,7 @@ interface Learned {
   likedBooks: Book[];
   hidden: Set<string>;
   excluded: Set<string>;
+  notForMe: Set<string>;
   hasSignal: boolean;
 }
 
@@ -57,6 +60,7 @@ function learn(books: Book[], profile: TasteProfile, feedback: Feedback[]): Lear
   const likedBooks: Book[] = [];
   const hidden = new Set<string>();
   const excluded = new Set<string>();
+  const notForMe = new Set<string>();
   let hasSignal =
     profile.favouriteGenres.length > 0 || profile.favouriteAuthors.length > 0 || profile.moods.length > 0;
 
@@ -88,6 +92,7 @@ function learn(books: Book[], profile: TasteProfile, feedback: Feedback[]): Lear
     } else if (f.action === 'not_for_me') {
       apply(b, -1);
       excluded.add(b.id);
+      notForMe.add(b.id);
       hasSignal = true;
     } else if (f.action === 'hide') {
       hidden.add(b.id);
@@ -95,7 +100,7 @@ function learn(books: Book[], profile: TasteProfile, feedback: Feedback[]): Lear
       excluded.add(b.id);
     }
   }
-  return { genre, author, tag, likedBooks, hidden, excluded, hasSignal };
+  return { genre, author, tag, likedBooks, hidden, excluded, notForMe, hasSignal };
 }
 
 function jaccard(a: string[], b: string[]): number {
@@ -151,8 +156,11 @@ export function recommend(
   };
   const coldStart = !L.hasSignal && !mood && !active.length;
 
+  const reread = opts.mode === 'reread';
   const candidates = books.filter(b => {
-    if (L.hidden.has(b.id) || L.excluded.has(b.id)) return false;
+    if (L.hidden.has(b.id)) return false;
+    if (reread) return b.status === 'finished' && !L.notForMe.has(b.id); // 'already read' must not hide a reread pick
+    if (L.excluded.has(b.id)) return false;
     if (b.status === 'reading') return false;
     if (b.status === 'finished' && !opts.includeFinished) return false;
     return true;
@@ -225,6 +233,10 @@ export function recommend(
       reasons.push('Contains a genre you chose to avoid');
     }
     score -= gNeg * NEGATIVE_PENALTY;
+    if (reread && b.rating != null) {
+      score += (b.rating - 3) * 0.05;
+      if (b.rating >= 4) reasons.unshift(`You rated it ${b.rating} stars. A good one to read again`);
+    }
     return { book: b, score, reasons };
   });
 

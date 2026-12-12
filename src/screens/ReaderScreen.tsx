@@ -104,6 +104,7 @@ export function ReaderScreen(props: { book: Book; onClose: () => void }): React.
 
   const startOpen = useCallback(async () => {
     try {
+      if (!book.filePath) throw new Error('This book has no file to open.');
       const b64 = await readFileBase64(book.filePath);
       for (const part of chunkString(b64, 200000)) send({ type: 'chunk', data: part });
       send({ type: 'settings', theme, fontSize, fontFamily: font, lineHeight: lineH, margin });

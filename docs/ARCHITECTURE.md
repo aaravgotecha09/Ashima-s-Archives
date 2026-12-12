@@ -31,3 +31,7 @@ Tables for later milestones already exist so those milestones need no destructiv
 - `debuggableVariants = []` in `android/app/build.gradle` makes the debug APK embed the JS bundle; otherwise a debug APK expects a Metro server and shows a red screen.
 - Only `armeabi-v7a` and `arm64-v8a` are built (all current phones); emulators on x86 are not supported by this CI build.
 - `INTERNET` is declared only in `src/debug`. Release builds have no network permission.
+
+## Migration safety (important for M4B)
+
+SQLite cannot change a CHECK constraint or drop NOT NULL in place, so adding the `physical` book format means rebuilding the `books` table. Verified in the sandbox: if the rebuild runs with foreign keys ON, `DROP TABLE books` cascades and deletes every shelf link, progress row, bookmark, highlight, session and card. The migration runner therefore needs a per-migration option that runs `PRAGMA foreign_keys=OFF` before the transaction and `PRAGMA foreign_key_check` plus `foreign_keys=ON` after it, and a test that upgrades a populated database and checks nothing was lost.

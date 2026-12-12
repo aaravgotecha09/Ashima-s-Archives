@@ -39,8 +39,8 @@ beforeAll(async () => {
     renderer = ReactTestRenderer.create(<SafeAreaProvider><AppProvider><YouScreen /></AppProvider></SafeAreaProvider>);
   });
   await flush(); await flush();
-});
-afterAll(async () => { await act(async () => { renderer.unmount(); }); });
+}, 30000);
+afterAll(async () => { await act(async () => { if (renderer) renderer.unmount(); }); }, 30000);
 
 test('Progress shows level, tree, streak, quests and calendar from real data', () => {
   const s = json(renderer);

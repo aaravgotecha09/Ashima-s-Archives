@@ -45,7 +45,7 @@ beforeAll(async () => {
   await repo.createShelf(db, 'Rainy days');
   await act(async () => { renderer = ReactTestRenderer.create(<App />); });
   await flush();
-});
+}, 30000);
 
 test('Library renders seeded shelves and spines', () => {
   const s = texts(renderer);
@@ -107,5 +107,5 @@ test('profile changes persist to the database', async () => {
 });
 
 afterAll(async () => {
-  await act(async () => { renderer.unmount(); });
-});
+  await act(async () => { if (renderer) renderer.unmount(); });
+}, 30000);

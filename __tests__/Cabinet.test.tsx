@@ -16,28 +16,18 @@ const db = {
   all: async (sql: string, p: any[] = []) => raw.prepare(sql).all(...p),
   run: async (sql: string, p: any[] = []) => { raw.prepare(sql).run(...p); },
 };
-const flush = async (): Promise<void> => {
-  await act(async () => {
-    await new Promise(r => setTimeout(r, 20));
-  });
-};
+const flush = async (): Promise<void> => { await act(async () => { await new Promise(r => setTimeout(r, 20)); }); };
 const json = (r: ReactTestRenderer.ReactTestRenderer): string => JSON.stringify(r.toJSON());
 const byLabel = (r: ReactTestRenderer.ReactTestRenderer, label: string): ReactTestInstance =>
   r.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')[0];
 const press = async (n: ReactTestInstance | undefined): Promise<void> => {
   expect(n).toBeTruthy();
-  await act(async () => {
-    n!.props.onPress();
-  });
-  await flush();
+  await act(async () => { n!.props.onPress(); }); await flush();
 };
 const type = async (r: ReactTestRenderer.ReactTestRenderer, label: string, text: string): Promise<void> => {
   const n = r.root.findAll(x => x.props.accessibilityLabel === label && typeof x.props.onChangeText === 'function')[0];
   expect(n).toBeTruthy();
-  await act(async () => {
-    n.props.onChangeText(text);
-  });
-  await flush();
+  await act(async () => { n.props.onChangeText(text); }); await flush();
 };
 
 let renderer: ReactTestRenderer.ReactTestRenderer;
@@ -57,25 +47,14 @@ beforeAll(async () => {
   await repo.touchSession(db, s, 1_000_000 + 3_700_000); // 3700 s
   await act(async () => {
     renderer = ReactTestRenderer.create(
-      <SafeAreaProvider>
-        <AppProvider>
-          <CabinetScreen />
-          <MemoryCardEditor />
-        </AppProvider>
-      </SafeAreaProvider>
-    );
+      <SafeAreaProvider><AppProvider><CabinetScreen /><MemoryCardEditor /></AppProvider></SafeAreaProvider>);
   });
   await flush();
 }, 30000);
 
 afterAll(async () => {
-  await act(async () => {
-    if (renderer) {
-      renderer.unmount();
-    }
-  });
+  await act(async () => { if (renderer) renderer.unmount(); });
   await flush();
-  jest.clearAllTimers();
 }, 30000);
 
 test('finished books without a card are listed; empty-state hidden', () => {
