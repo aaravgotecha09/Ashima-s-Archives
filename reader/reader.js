@@ -8,7 +8,13 @@
   var THEMES = {
     light: { bg: '#fbf6ea', fg: '#2b2118' },
     sepia: { bg: '#f1e4c8', fg: '#4a3826' },
-    dark: { bg: '#14110e', fg: '#d9cdb8' }
+    dark: { bg: '#14110e', fg: '#d9cdb8' },
+    amoled: { bg: '#000000', fg: '#c9c1b0' }
+  };
+  var FONTS = {
+    serif: 'Georgia, "Times New Roman", serif',
+    sans: '-apple-system, Roboto, "Helvetica Neue", Arial, sans-serif',
+    mono: '"Courier New", Courier, monospace'
   };
   var COLOURS = { amber: '#f2b632', rose: '#e8788a', green: '#6dbf7a', blue: '#6aa7e8' };
 
@@ -18,7 +24,7 @@
   var locationsReady = false;
   var currentCfi = null;
   var cfiById = {};
-  var pendingSettings = { theme: 'light', fontSize: 100 };
+  var pendingSettings = { theme: 'light', fontSize: 100, fontFamily: 'serif', lineHeight: 150, margin: 16 };
 
   function applySettings(s) {
     pendingSettings = s;
@@ -28,6 +34,13 @@
     rendition.themes.override('color', t.fg);
     rendition.themes.override('background', t.bg);
     rendition.themes.fontSize(s.fontSize + '%');
+    rendition.themes.override('font-family', FONTS[s.fontFamily] || FONTS.serif, true);
+    rendition.themes.override('line-height', String(s.lineHeight / 100), true);
+    // Margins are applied to the container, not the book body, so the next page can never leak into the gutter.
+    var v = document.getElementById('viewer');
+    v.style.marginLeft = s.margin + 'px';
+    v.style.width = 'calc(100vw - ' + (s.margin * 2) + 'px)';
+    if (rendition.manager) rendition.resize();
   }
 
   function onRelocated(loc) {
@@ -50,6 +63,15 @@
     rendition.annotations.remove(cfiById[id], 'highlight');
     delete cfiById[id];
   }
+
+  function zone(r) {
+    if (r < 0.22) rendition.prev(); else if (r > 0.78) rendition.next(); else post({ type: 'tap' });
+  }
+
+  // Taps in the side margins land on the page itself, not inside the book frame.
+  document.body.addEventListener('click', function (ev) {
+    if (rendition) zone(ev.clientX / (window.innerWidth || 1));
+  });
 
   function openBook(startCfi, highlights) {
     try {
@@ -98,8 +120,7 @@
         // to on-screen coordinates before deciding which zone it is in.
         var fr = contents.window.frameElement;
         var left = fr ? fr.getBoundingClientRect().left : 0;
-        var r = (left + ev.clientX) / (window.innerWidth || 1);
-        if (r < 0.22) rendition.prev(); else if (r > 0.78) rendition.next(); else post({ type: 'tap' });
+        zone((left + ev.clientX) / (window.innerWidth || 1));
       });
 
       (highlights || []).forEach(addHighlight);
@@ -139,7 +160,7 @@
       switch (m.type) {
         case 'chunk': chunks.push(m.data); break;
         case 'open': openBook(m.cfi, m.highlights); break;
-        case 'settings': applySettings({ theme: m.theme, fontSize: m.fontSize }); break;
+        case 'settings': applySettings({ theme: m.theme, fontSize: m.fontSize, fontFamily: m.fontFamily, lineHeight: m.lineHeight, margin: m.margin }); break;
         case 'next': if (rendition) rendition.next(); break;
         case 'prev': if (rendition) rendition.prev(); break;
         case 'goto': if (rendition) rendition.display(m.target); break;

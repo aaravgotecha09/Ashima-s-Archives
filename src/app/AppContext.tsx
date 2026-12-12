@@ -3,9 +3,10 @@ import * as repo from '../db/repo';
 import { openDatabase } from '../db/database';
 import type { SqlExecutor } from '../db/types';
 import {
-  AppSettings, Book, Bookmark, DEFAULT_PROFILE, DEFAULT_SETTINGS, Feedback, Highlight, JournalEntry, Progress, Shelf,
-  ShelfBook, TasteProfile,
+  AppSettings, Book, Bookmark, DEFAULT_PROFILE, DEFAULT_SETTINGS, Feedback, Highlight, JournalEntry, MemoryCard, Progress,
+  ReadingSession, Shelf, ShelfBook, TasteProfile,
 } from '../domain/types';
+import { earnedAchievements } from '../gamification/engine';
 import { THEMES, type Theme } from '../theme/themes';
 
 interface Store {
@@ -20,11 +21,17 @@ interface Store {
   progress: Progress[];
   bookmarks: Bookmark[];
   highlights: Highlight[];
+  sessions: ReadingSession[];
+  memoryCards: MemoryCard[];
+  achievements: { id: string; unlockedAt: number }[];
   theme: Theme;
   reload: () => Promise<void>;
   reading: Book | null;
   openReader: (b: Book) => void;
   closeReader: () => void;
+  cardFor: string | null;
+  openCard: (bookId: string) => void;
+  closeCard: () => void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -43,17 +50,21 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     books: [] as Book[], shelves: [] as Shelf[], shelfBooks: [] as ShelfBook[], journal: [] as JournalEntry[],
     profile: DEFAULT_PROFILE, feedback: [] as Feedback[], settings: DEFAULT_SETTINGS,
     progress: [] as Progress[], bookmarks: [] as Bookmark[], highlights: [] as Highlight[],
+    sessions: [] as ReadingSession[], memoryCards: [] as MemoryCard[],
+    achievements: [] as { id: string; unlockedAt: number }[],
   });
+  const [cardFor, setCardFor] = useState<string | null>(null);
   const [reading, setReading] = useState<Book | null>(null);
 
   const load = useCallback(async (db: SqlExecutor) => {
-    const [books, shelves, shelfBooks, journal, profile, feedback, settings, progress, bookmarks, highlights] =
+    const [books, shelves, shelfBooks, journal, profile, feedback, settings, progress, bookmarks, highlights, sessions, memoryCards, achievements] =
       await Promise.all([
         repo.listBooks(db), repo.listShelves(db), repo.listShelfBooks(db), repo.listJournal(db),
         repo.getProfile(db), repo.listFeedback(db), repo.getSettings(db),
         repo.listProgress(db), repo.listBookmarks(db), repo.listHighlights(db),
+        repo.listSessions(db), repo.listMemoryCards(db), repo.listAchievements(db),
       ]);
-    setData({ books, shelves, shelfBooks, journal, profile, feedback, settings, progress, bookmarks, highlights });
+    setData({ books, shelves, shelfBooks, journal, profile, feedback, settings, progress, bookmarks, highlights, sessions, memoryCards, achievements });
   }, []);
 
   useEffect(() => {
@@ -69,6 +80,18 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   }, [load]);
 
   const db = phase.kind === 'ready' ? phase.db : null;
+
+  // Persist newly earned achievements (so each keeps its unlock date), then reload once.
+  useEffect(() => {
+    if (!db) return;
+    const earned = earnedAchievements({
+      books: data.books, sessions: data.sessions, highlights: data.highlights, journal: data.journal,
+      cards: data.memoryCards, shelves: data.shelves,
+    }, Date.now());
+    const have = new Set(data.achievements.map(a => a.id));
+    const missing = earned.filter(id => !have.has(id));
+    if (missing.length) repo.unlockAchievements(db, missing).then(() => load(db)).catch(() => {});
+  }, [db, data, load]);
   const reload = useCallback(async () => { if (db) await load(db); }, [db, load]);
   const theme = THEMES[data.settings.theme];
 
@@ -76,7 +99,8 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     () => (db ? {
       db, ...data, theme, reload, reading,
       openReader: (b: Book) => setReading(b), closeReader: () => setReading(null),
-    } : null), [db, data, theme, reload, reading]);
+      cardFor, openCard: (id: string) => setCardFor(id), closeCard: () => setCardFor(null),
+    } : null), [db, data, theme, reload, reading, cardFor]);
 
   if (phase.kind === 'error') return <ErrorView message={phase.message} />;
   if (!value) return <></>;

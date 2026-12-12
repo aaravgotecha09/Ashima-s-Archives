@@ -10,7 +10,7 @@ const splitTags = (s: string): string[] =>
   Array.from(new Set(s.split(',').map(x => x.trim()).filter(Boolean)));
 
 export function BookDetail(props: { book: Book | null; onClose: () => void }): React.JSX.Element {
-  const { theme: t, db, shelves, shelfBooks, reload, openReader, progress } = useStore();
+  const { theme: t, db, shelves, shelfBooks, reload, openReader, openCard, progress } = useStore();
   const [b, setB] = useState<Book | null>(props.book);
   const [tags, setTags] = useState('');
   const [pages, setPages] = useState('');
@@ -69,6 +69,9 @@ export function BookDetail(props: { book: Book | null; onClose: () => void }): R
                 onPress={() => { props.onClose(); openReader(book); }} style={{ marginBottom: 14 }} />
             ) : (
               <Text style={{ color: t.textMuted, marginBottom: 14 }}>PDF reading is coming in the next update. The file is safely stored in your library.</Text>
+            )}
+            {book.status === 'finished' && (
+              <Btn label="Memory card" kind="ghost" onPress={() => { props.onClose(); openCard(book.id); }} style={{ marginBottom: 14 }} />
             )}
             <Field label="Title" value={book.title} onChangeText={x => set({ title: x })} />
             <Field label="Author" value={book.author} onChangeText={x => set({ author: x })} />

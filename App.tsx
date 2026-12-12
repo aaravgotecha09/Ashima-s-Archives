@@ -2,17 +2,21 @@ import React, { useState } from 'react';
 import { Pressable, StatusBar, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppProvider, useStore } from './src/app/AppContext';
+import { CabinetScreen } from './src/screens/CabinetScreen';
+import { MemoryCardEditor } from './src/components/MemoryCardEditor';
 import { DiscoverScreen } from './src/screens/DiscoverScreen';
 import { JournalScreen } from './src/screens/JournalScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { ReaderScreen } from './src/screens/ReaderScreen';
-import { ProfileScreen } from './src/screens/ProfileScreen';
+import { YouScreen } from './src/screens/YouScreen';
+import { Welcome } from './src/components/Welcome';
 
 const TABS = [
   { key: 'library', label: 'Library', icon: '📚', Screen: LibraryScreen },
   { key: 'discover', label: 'Discover', icon: '✨', Screen: DiscoverScreen },
+  { key: 'cabinet', label: 'Cabinet', icon: '🗃️', Screen: CabinetScreen },
   { key: 'journal', label: 'Journal', icon: '✒️', Screen: JournalScreen },
-  { key: 'profile', label: 'Profile', icon: '👤', Screen: ProfileScreen },
+  { key: 'you', label: 'You', icon: '🌳', Screen: YouScreen },
 ] as const;
 
 function Shell(): React.JSX.Element {
@@ -37,6 +41,8 @@ function Shell(): React.JSX.Element {
           </Pressable>
         ))}
       </View>
+      <MemoryCardEditor />
+      <Welcome />
       {reading && <ReaderScreen key={reading.id} book={reading} onClose={closeReader} />}
     </View>
   );

@@ -1,5 +1,5 @@
 /** Messages between React Native and the EPUB page running in the WebView. */
-import type { HighlightColour, ReaderTheme } from '../domain/types';
+import type { HighlightColour, ReaderFont, ReaderTheme } from '../domain/types';
 
 export interface TocItem { label: string; href: string; depth: number }
 export interface HighlightPayload { id: string; cfi: string; colour: HighlightColour }
@@ -21,7 +21,7 @@ export type FromWeb =
 export type ToWeb =
   | { type: 'chunk'; data: string }
   | { type: 'open'; cfi: string | null; highlights: HighlightPayload[] }
-  | { type: 'settings'; theme: ReaderTheme; fontSize: number }
+  | { type: 'settings'; theme: ReaderTheme; fontSize: number; fontFamily: ReaderFont; lineHeight: number; margin: number }
   | { type: 'next' }
   | { type: 'prev' }
   | { type: 'goto'; target: string }

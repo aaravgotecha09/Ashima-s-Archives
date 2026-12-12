@@ -108,11 +108,23 @@ test('selecting text and choosing a colour stores a highlight and tells the page
 
 test('font size and theme changes persist and are sent to the page', async () => {
   await press(byLabel(renderer, 'Reading settings'));
-  await press(byLabel(renderer, 'Larger text'));
+  await press(byLabel(renderer, 'Increase text size'));
   await press(byLabel(renderer, 'dark theme'));
   expect(await repo.getSettings(db)).toMatchObject({ readerFontSize: 110, readerTheme: 'dark' });
   const last = decode(holder.injected[holder.injected.length - 1]);
-  expect(last).toEqual({ type: 'settings', theme: 'dark', fontSize: 110 });
+  expect(last).toEqual({ type: 'settings', theme: 'dark', fontSize: 110, fontFamily: 'serif', lineHeight: 150, margin: 16 });
+});
+
+test('font, line spacing, margins and the AMOLED theme persist and are sent to the page', async () => {
+  await press(byLabel(renderer, 'Sans font'));
+  await press(byLabel(renderer, 'Increase line spacing'));
+  await press(byLabel(renderer, 'Increase margins'));
+  await press(byLabel(renderer, 'amoled theme'));
+  expect(await repo.getSettings(db)).toMatchObject({ readerFont: 'sans', readerLineHeight: 160, readerMargin: 24, readerTheme: 'amoled' });
+  expect(decode(holder.injected[holder.injected.length - 1])).toEqual(
+    { type: 'settings', theme: 'amoled', fontSize: 110, fontFamily: 'sans', lineHeight: 160, margin: 24 });
+  for (let i = 0; i < 12; i++) await press(byLabel(renderer, 'Decrease line spacing')); // clamps at the minimum
+  expect((await repo.getSettings(db)).readerLineHeight).toBe(120);
 });
 
 test('reaching the end and going back marks the book finished and closes the reader', async () => {
@@ -120,4 +132,8 @@ test('reaching the end and going back marks the book finished and closes the rea
   await press(byLabel(renderer, '‹ Back'));
   expect((await repo.listBooks(db))[0].status).toBe('finished');
   expect(onClose).toHaveBeenCalled();
+  const sessions = await repo.listSessions(db);
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0]).toMatchObject({ bookId: book.id });
+  expect(sessions[0].endedAt).not.toBeNull();
 });

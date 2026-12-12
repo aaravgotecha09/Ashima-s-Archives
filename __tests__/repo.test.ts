@@ -98,11 +98,11 @@ test('taste profile, feedback, settings persist; resetTaste clears learning only
   await repo.addFeedback(db, bid, 'like', null, 5);
   expect(await repo.listFeedback(db)).toHaveLength(1);
 
-  expect(await repo.getSettings(db)).toEqual({ theme: 'walnut', layout: 'shelf', reducedMotion: false, readerTheme: 'light', readerFontSize: 100 });
+  expect(await repo.getSettings(db)).toEqual({ theme: 'walnut', layout: 'shelf', reducedMotion: false, readerTheme: 'light', readerFontSize: 100, readerFont: 'serif', readerLineHeight: 150, readerMargin: 16, userName: 'Ashima', monthlyGoal: 2, yearlyGoal: 24 });
   await repo.setSetting(db, 'theme', 'paper');
   await repo.setSetting(db, 'reducedMotion', true);
   await repo.setSetting(db, 'theme', 'midnight');
-  expect(await repo.getSettings(db)).toEqual({ theme: 'midnight', layout: 'shelf', reducedMotion: true, readerTheme: 'light', readerFontSize: 100 });
+  expect(await repo.getSettings(db)).toEqual({ theme: 'midnight', layout: 'shelf', reducedMotion: true, readerTheme: 'light', readerFontSize: 100, readerFont: 'serif', readerLineHeight: 150, readerMargin: 16, userName: 'Ashima', monthlyGoal: 2, yearlyGoal: 24 });
 
   await repo.resetTaste(db, 99);
   expect(await repo.listFeedback(db)).toEqual([]);
@@ -150,4 +150,88 @@ test('reader settings persist and font size is clamped', async () => {
   expect((await repo.getSettings(db)).readerFontSize).toBe(220);
   await repo.setSetting(db, 'readerTheme', 'nonsense');
   expect((await repo.getSettings(db)).readerTheme).toBe('light');
+});
+
+test('migration 2 upgrades an existing version-1 database without losing data', async () => {
+  const db = createTestDb();
+  await db.run('PRAGMA foreign_keys = ON');
+  for (const stmt of MIGRATIONS[0]) await db.run(stmt);
+  await db.run('PRAGMA user_version = 1');
+  await repo.addBook(db, { title: 'Old book', format: 'epub', filePath: '/o' });
+  await migrate(db);
+  expect((await db.all<{ user_version: number }>('PRAGMA user_version'))[0].user_version).toBe(MIGRATIONS.length);
+  expect(await repo.listBooks(db)).toHaveLength(1);
+  expect(await repo.listMemoryCards(db)).toEqual([]);
+});
+
+test('reading sessions accumulate duration via heartbeats', async () => {
+  const db = await fresh();
+  const bid = await repo.addBook(db, { title: 'A', format: 'epub', filePath: '/a' });
+  const sid = await repo.startSession(db, bid, 1_000_000);
+  await repo.touchSession(db, sid, 1_000_000 + 30_000);
+  await repo.touchSession(db, sid, 1_000_000 + 125_000);
+  const [s] = await repo.listSessions(db);
+  expect(s).toMatchObject({ bookId: bid, startedAt: 1_000_000, endedAt: 1_125_000, durationSec: 125 });
+  await repo.deleteBook(db, bid);
+  expect((await repo.listSessions(db))[0].bookId).toBeNull(); // history survives, unlinked
+});
+
+test('memory cards: upsert keeps the original completion date, quote is trimmed, cascades with the book', async () => {
+  const db = await fresh();
+  const bid = await repo.addBook(db, { title: 'A', format: 'epub', filePath: '/a' });
+  await repo.saveMemoryCard(db, bid, { favouriteQuote: '  A line  ', thoughts: ' Loved it ', mood: 'cosy', completedAt: 500 }, 600);
+  await repo.saveMemoryCard(db, bid, { favouriteQuote: '   ', thoughts: 'Still loved it', mood: null }, 900);
+  const [c] = await repo.listMemoryCards(db);
+  expect(c).toEqual({ bookId: bid, completedAt: 500, favouriteQuote: null, thoughts: 'Still loved it', mood: null, createdAt: 600, updatedAt: 900 });
+  await repo.deleteMemoryCard(db, bid);
+  expect(await repo.listMemoryCards(db)).toEqual([]);
+  await repo.saveMemoryCard(db, bid, { favouriteQuote: null, thoughts: '', mood: null });
+  await repo.deleteBook(db, bid);
+  expect(await repo.listMemoryCards(db)).toEqual([]);
+});
+
+test('reader typography settings persist and are clamped', async () => {
+  const db = await fresh();
+  await repo.setSetting(db, 'readerFont', 'sans');
+  await repo.setSetting(db, 'readerLineHeight', 500);
+  await repo.setSetting(db, 'readerMargin', -4);
+  await repo.setSetting(db, 'readerTheme', 'amoled');
+  expect(await repo.getSettings(db)).toMatchObject({ readerFont: 'sans', readerLineHeight: 200, readerMargin: 0, readerTheme: 'amoled' });
+  await repo.setSetting(db, 'readerFont', 'comic');
+  expect((await repo.getSettings(db)).readerFont).toBe('serif');
+});
+
+test('finished_at is stamped once when a book first becomes Finished; migration 3 backfills', async () => {
+  const db = await fresh();
+  const id = await repo.addBook(db, { title: 'A', format: 'epub', filePath: '/a' }, 5);
+  let [b] = await repo.listBooks(db);
+  expect(b.finishedAt).toBeNull();
+  await repo.updateBook(db, { ...b, status: 'finished' }, 1000);
+  [b] = await repo.listBooks(db);
+  expect(b.finishedAt).toBe(1000);
+  await repo.updateBook(db, { ...b, status: 'reading' }, 2000);
+  await repo.updateBook(db, { ...b, status: 'finished' }, 3000);
+  expect((await repo.listBooks(db))[0].finishedAt).toBe(1000); // kept, not overwritten
+
+  const old = createTestDb();
+  await old.run('PRAGMA foreign_keys = ON');
+  for (const v of [0, 1]) { for (const st of MIGRATIONS[v]) await old.run(st); }
+  await old.run('PRAGMA user_version = 2');
+  await old.run("INSERT INTO books (id,title,format,file_path,status,created_at,last_read_at) VALUES ('x','Old','epub','/x','finished',10,77)");
+  await migrate(old);
+  expect((await repo.listBooks(old))[0].finishedAt).toBe(77);
+  expect(id).toBeTruthy();
+});
+
+test('achievements unlock once; profile settings persist and clamp', async () => {
+  const db = await fresh();
+  await repo.unlockAchievements(db, ['a', 'b'], 100);
+  await repo.unlockAchievements(db, ['b', 'c'], 200);
+  expect(await repo.listAchievements(db)).toEqual([{ id: 'a', unlockedAt: 100 }, { id: 'b', unlockedAt: 100 }, { id: 'c', unlockedAt: 200 }]);
+  await repo.setSetting(db, 'userName', 'Ashima');
+  await repo.setSetting(db, 'monthlyGoal', 0);
+  await repo.setSetting(db, 'yearlyGoal', 9999);
+  expect(await repo.getSettings(db)).toMatchObject({ userName: 'Ashima', monthlyGoal: 1, yearlyGoal: 365 });
+  await repo.setSetting(db, 'userName', '');
+  expect((await repo.getSettings(db)).userName).toBe('');
 });

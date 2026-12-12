@@ -91,7 +91,9 @@ test('all tabs render without crashing and Discover gives real reasons', async (
   expect(s).toContain('Fits the mood: thoughtful');
   await press(byLabel(renderer, 'Journal'));
   expect(texts(renderer)).toContain('Reading journal');
-  await press(byLabel(renderer, 'Profile'));
+  await press(byLabel(renderer, 'You'));
+  expect(texts(renderer)).toContain('Level');
+  await press(byLabel(renderer, 'Taste & settings'));
   s = texts(renderer);
   expect(s).toContain('Your taste');
   expect(s).toContain('Reduce motion');

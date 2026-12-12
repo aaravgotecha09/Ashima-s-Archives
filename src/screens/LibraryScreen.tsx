@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useStore } from '../app/AppContext';
+import { useStats } from '../app/useStats';
+import { DECORATIONS } from '../gamification/engine';
 import { BookDetail } from '../components/BookDetail';
 import { Lamp } from '../components/Lamp';
 import { GridView, ShelfRow } from '../components/ShelfRow';
@@ -17,6 +19,8 @@ export function LibraryScreen(): React.JSX.Element {
   const [open, setOpen] = useState<Book | null>(null);
   const [manage, setManage] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { level, streak } = useStats();
+  const decor = DECORATIONS.filter(d => level.level >= d.level);
 
   const views = useMemo(() => buildShelves(books, shelves, shelfBooks, query), [books, shelves, shelfBooks, query]);
   const reading = books.filter(b => b.status === 'reading');
@@ -55,7 +59,13 @@ export function LibraryScreen(): React.JSX.Element {
         <Text style={{ color: t.text, fontFamily: 'serif', fontSize: 28, fontWeight: '700' }}>Ashima's Archive</Text>
         <Text style={{ color: t.textMuted, marginBottom: 10 }}>
           {books.length === 0 ? 'Your private library' : `${books.length} book${books.length > 1 ? 's' : ''} · ${reading.length} reading`}
+          {streak.current > 0 ? `  ·  🔥 ${streak.current}-day streak` : ''}
         </Text>
+        {decor.length > 0 && (
+          <Text accessibilityLabel={`Library decorations: ${decor.map(d => d.name).join(', ')}`} style={{ fontSize: 22, marginBottom: 8 }}>
+            {decor.map(d => d.emoji).join('  ')}
+          </Text>
+        )}
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <TextInput
             accessibilityLabel="Search your library" value={query} onChangeText={setQuery}

@@ -6,16 +6,22 @@
 | Suite | What it proves |
 | --- | --- |
 | `recommender.test.ts` | Cold start flagged; genre, mood, author, length, avoid and feedback behave as documented; finished/reading excluded; diversity; reasons come from real matches; similarTo and surpriseMe filters |
-| `repo.test.ts` | Migrations idempotent; every table exists; book/shelf/journal/profile/settings CRUD; JSON list round-trips; shelf reorder; cascades; CHECK constraints reject bad ratings; reset clears only learning data. Runs the real SQL on real SQLite (Node's `node:sqlite`) |
+| `repo.test.ts` | Migrations idempotent and a version-1 database upgrades to version 2 keeping its data; sessions, memory cards, typography settings, finish dates (stamped once, backfilled by migration 3), achievements; every table exists; book/shelf/journal/profile/settings CRUD; JSON list round-trips; shelf reorder; cascades; CHECK constraints reject bad ratings; reset clears only learning data. Runs the real SQL on real SQLite (Node's `node:sqlite`) |
 | `App.test.tsx` | Boots the whole app in Jest with the real SQL on SQLite and mocked native modules: seeded shelves and spines render, search filters, the import flow adds a book and skips unsupported files, all four tabs render, Discover shows real reasons, profile and theme changes persist |
 | `reader.protocol.test.ts` | WebView message parsing rejects malformed input; messages to the page cannot break out of the script; the committed offline reader page matches its sources |
 | `ReaderScreen.test.tsx` | With the WebView stubbed and simulated messages: file streamed to the page, progress and chapter saved, percentage not reset to 0 before locations exist, bookmark toggle, highlight stored and drawn, theme and font size persisted, finishing marks the book Finished |
+| `Cabinet.test.tsx` | Create a Memory Card end to end: mood, rating, picked quote and thoughts saved, book rating updated, reading time shown; Quote Vault lists and searches highlights |
+| `quotes.test.ts`, `stats.test.ts` | Quote search rules; duration formatting and per-book totals |
+| `gamification.test.ts` | Streak rules (5-minute days, today still open, broken streaks, month boundaries), XP and level thresholds, tree stages, achievements, weekly quests with Monday start, goals by finish date, 12-week calendar bins, Wrapped for a month, a year and an empty period, Book DNA, timeline |
+| `YouScreen.test.tsx` | Progress screen from real seeded data, achievements persisted once, goal change persists, Wrapped, Book DNA and Taste sections render, welcome name saved |
 | `shelves.test.ts` | Automatic shelf grouping, custom shelf ordering, search filtering, filename helpers |
 
 ## Browser test of the reader page (manual, `e2e/reader_browser_test.py`)
-Runs the actual reader page (EPUB.js included) in headless Chromium at phone size against a generated EPUB: renders, reads metadata and contents, tap zones turn pages, locations and percentage, jump to chapter, text selection, highlight drawn and removed, dark theme and text size applied, resume at saved position, non-EPUB file reports an error. 18 of 18 pass. This found and fixed two real bugs (tap zones measured against the wrong width; no error for a bad file).
+Runs the actual reader page (EPUB.js included) in headless Chromium at phone size against a generated EPUB: renders, reads metadata and contents, tap zones turn pages, locations and percentage, jump to chapter, text selection, highlight drawn and removed, dark theme and text size applied, resume at saved position, non-EPUB file reports an error. 23 of 23 pass (includes font family, line height, margins applied to the container, AMOLED black). It also caught that body padding made the next page leak into the margin; margins now live on the container. This found and fixed two real bugs (tap zones measured against the wrong width; no error for a bad file).
 
 ## Not automatically tested (needs a device)
+- How the progress tree, calendar grid, badges and welcome animation look and feel on a real screen (tests check their data and text, not pixels).
+- Time-zone and midnight behaviour on the phone; streaks and calendars use the phone's local time.
 - op-sqlite native module on Android (the adapter is 10 lines; the SQL itself is tested).
 - File picker and file copy.
 - Reading the stored book file into the WebView on a real phone (`fetch` of a `file://` URI plus `FileReader`). If this fails the reader shows "Could not read the book file" with the reason.

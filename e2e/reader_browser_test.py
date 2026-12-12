@@ -50,7 +50,7 @@ with sync_playwright() as p:
     check('page posts ready', len(wait('ready'))==1)
     for i in range(0,len(b64),1000):
         pg.evaluate("d=>window.__rn({type:'chunk',data:d})", b64[i:i+1000])
-    pg.evaluate("window.__rn({type:'settings',theme:'light',fontSize:100})")
+    pg.evaluate("window.__rn({type:'settings',theme:'light',fontSize:100,fontFamily:'serif',lineHeight:150,margin:16})")
     pg.evaluate("window.__rn({type:'open',cfi:null,highlights:[]})")
     check('book rendered', len(wait('rendered'))==1, [m for m in msgs('error')])
     meta=wait('meta'); check('metadata read', bool(meta) and meta[0]['title']=='Test Book' and meta[0]['author']=='Jane Tester', meta[:1])
@@ -88,10 +88,24 @@ with sync_playwright() as p:
             pg.evaluate("window.__rn({type:'removeHighlight',id:'h1'})"); time.sleep(0.5)
             n2=pg.evaluate("document.querySelectorAll('g.hl').length")
             check('highlight removed', n2==0, n2)
-    pg.evaluate("window.__rn({type:'settings',theme:'dark',fontSize:150})"); time.sleep(0.8)
+    pg.evaluate("window.__rn({type:'settings',theme:'dark',fontSize:150,fontFamily:'serif',lineHeight:150,margin:16})"); time.sleep(0.8)
     bg=pg.evaluate("getComputedStyle(document.body).backgroundColor"); check('dark theme applied to page', bg=='rgb(20, 17, 14)', bg)
     fs=pg.evaluate("document.querySelector('iframe').contentDocument.body.style.fontSize || getComputedStyle(document.querySelector('iframe').contentDocument.body).fontSize")
     print('INFO iframe font size:', fs)
+    # typography: font family, line height, margins, AMOLED
+    pg.evaluate("window.__rn({type:'settings',theme:'amoled',fontSize:100,fontFamily:'sans',lineHeight:190,margin:40})"); time.sleep(1.0)
+    bg=pg.evaluate("getComputedStyle(document.body).backgroundColor"); check('amoled is pure black', bg=='rgb(0, 0, 0)', bg)
+    info=pg.evaluate("""()=>{const d=document.querySelector('iframe').contentDocument;const p=d.querySelector('p');const cs=d.defaultView.getComputedStyle(p);const b=d.defaultView.getComputedStyle(d.body);
+      return {ff:cs.fontFamily, lh:cs.lineHeight, fs:cs.fontSize, pl:b.paddingLeft, pr:b.paddingRight, col:cs.color}}""")
+    print('INFO typography', info)
+    check('font family applied (sans)', 'Roboto' in info['ff'] or 'Helvetica' in info['ff'] or 'Arial' in info['ff'], info['ff'])
+    check('line height 1.9 applied', abs(float(info['lh'].replace('px',''))/float(info['fs'].replace('px',''))-1.9)<0.05, (info['lh'],info['fs']))
+    vb=pg.evaluate("document.getElementById('viewer').getBoundingClientRect().toJSON()")
+    check('margins 40px applied to the container', abs(vb['left']-40)<1 and abs(vb['width']-(390-80))<1, vb)
+    pg.screenshot(path='/tmp/reader_amoled.png')
+    pg.evaluate("window.__rn({type:'settings',theme:'sepia',fontSize:100,fontFamily:'mono',lineHeight:130,margin:8})"); time.sleep(1.0)
+    ff=pg.evaluate("document.querySelector('iframe').contentDocument.defaultView.getComputedStyle(document.querySelector('iframe').contentDocument.querySelector('p')).fontFamily")
+    check('font family applied (mono)', 'Courier' in ff or 'monospace' in ff, ff)
     # reopen at saved CFI is covered by display(cfi): verify with a fresh page
     saved=msgs('relocated')[-1]['cfi']
     pg2=ctx.new_page(); pg2.add_init_script("window.__msgs=[];window.ReactNativeWebView={postMessage:function(s){window.__msgs.push(JSON.parse(s))}};")

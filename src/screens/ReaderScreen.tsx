@@ -5,12 +5,14 @@ import WebView, { type WebViewMessageEvent } from 'react-native-webview';
 import { useStore } from '../app/AppContext';
 import * as repo from '../db/repo';
 import {
-  Book, Bookmark, FONT_MAX, FONT_MIN, Highlight, HIGHLIGHT_COLOURS, HighlightColour, ReaderTheme,
+  Book, Bookmark, FONT_MAX, FONT_MIN, Highlight, HIGHLIGHT_COLOURS, HighlightColour, LINE_MAX, LINE_MIN, MARGIN_MAX,
+  MARGIN_MIN, ReaderFont, ReaderTheme,
 } from '../domain/types';
 import { readFileBase64 } from '../reader/files';
 import { READER_HTML } from '../reader/generated/readerHtml';
 import { chunkString, parseFromWeb, toWebScript, type ToWeb, type TocItem } from '../reader/protocol';
 import { READER_COLOURS } from '../reader/readerTheme';
+import { formatDuration } from '../domain/stats';
 
 const OPEN_TIMEOUT_MS = 40000;
 type Panel = null | 'toc' | 'settings' | 'notes';
@@ -37,7 +39,7 @@ function TxtBtn(p: { label: string; onPress: () => void; a11y?: string; c: Colou
 
 export function ReaderScreen(props: { book: Book; onClose: () => void }): React.JSX.Element {
   const { book } = props;
-  const { db, settings, progress, bookmarks: allBm, highlights: allHl, reload } = useStore();
+  const { db, settings, progress, bookmarks: allBm, highlights: allHl, reload, openCard } = useStore();
   const insets = useSafeAreaInsets();
   const web = useRef<WebView<object>>(null);
   const saved = useMemo(() => progress.find(p => p.bookId === book.id) ?? null, [progress, book.id]);
@@ -56,6 +58,11 @@ export function ReaderScreen(props: { book: Book; onClose: () => void }): React.
   const [noteFor, setNoteFor] = useState<{ id: string; text: string } | null>(null);
   const [theme, setTheme] = useState<ReaderTheme>(settings.readerTheme);
   const [fontSize, setFontSize] = useState(settings.readerFontSize);
+  const [font, setFont] = useState<ReaderFont>(settings.readerFont);
+  const [lineH, setLineH] = useState(settings.readerLineHeight);
+  const [margin, setMargin] = useState(settings.readerMargin);
+  const [elapsed, setElapsed] = useState(0);
+  const session = useRef<{ id: string; startedAt: number } | null>(null);
 
   const live = useRef({ cfi: saved?.locator ?? null as string | null, pct: saved?.percentage ?? 0, chapter: saved?.chapter ?? '', atEnd: false, locs: false });
   const rendered = useRef(false);
@@ -76,6 +83,19 @@ export function ReaderScreen(props: { book: Book; onClose: () => void }): React.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Reading session: one row per time the reader is open, refreshed every 30 s so a killed app loses little.
+  useEffect(() => {
+    let alive = true;
+    const startedAt = Date.now();
+    repo.startSession(db, book.id, startedAt).then(id => { if (alive) session.current = { id, startedAt }; });
+    const t = setInterval(() => {
+      const cur = session.current;
+      if (cur) { repo.touchSession(db, cur.id).catch(() => {}); setElapsed(Math.round((Date.now() - cur.startedAt) / 1000)); }
+    }, 30000);
+    return () => { alive = false; clearInterval(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Give up if the page never finishes rendering (e.g. truncated file).
   useEffect(() => {
     const t = setTimeout(() => { if (!rendered.current) fail('The book took too long to open. The file may be damaged.'); }, OPEN_TIMEOUT_MS);
@@ -86,7 +106,7 @@ export function ReaderScreen(props: { book: Book; onClose: () => void }): React.
     try {
       const b64 = await readFileBase64(book.filePath);
       for (const part of chunkString(b64, 200000)) send({ type: 'chunk', data: part });
-      send({ type: 'settings', theme, fontSize });
+      send({ type: 'settings', theme, fontSize, fontFamily: font, lineHeight: lineH, margin });
       send({ type: 'open', cfi: live.current.cfi, highlights: hls.map(h => ({ id: h.id, cfi: h.locator, colour: h.colour })) });
     } catch (e) {
       fail(`Could not read the book file: ${e instanceof Error ? e.message : String(e)}`);
@@ -175,24 +195,37 @@ export function ReaderScreen(props: { book: Book; onClose: () => void }): React.
     }
   };
 
-  const applyReaderSettings = async (nt: ReaderTheme, nf: number): Promise<void> => {
-    const f = Math.min(FONT_MAX, Math.max(FONT_MIN, nf));
-    setTheme(nt); setFontSize(f);
-    send({ type: 'settings', theme: nt, fontSize: f });
+  const applyReaderSettings = async (p: { theme?: ReaderTheme; size?: number; font?: ReaderFont; line?: number; margin?: number }): Promise<void> => {
+    const nt = p.theme ?? theme;
+    const nf = Math.min(FONT_MAX, Math.max(FONT_MIN, p.size ?? fontSize));
+    const nfont = p.font ?? font;
+    const nl = Math.min(LINE_MAX, Math.max(LINE_MIN, p.line ?? lineH));
+    const nm = Math.min(MARGIN_MAX, Math.max(MARGIN_MIN, p.margin ?? margin));
+    setTheme(nt); setFontSize(nf); setFont(nfont); setLineH(nl); setMargin(nm);
+    send({ type: 'settings', theme: nt, fontSize: nf, fontFamily: nfont, lineHeight: nl, margin: nm });
     await repo.setSetting(db, 'readerTheme', nt);
-    await repo.setSetting(db, 'readerFontSize', f);
+    await repo.setSetting(db, 'readerFontSize', nf);
+    await repo.setSetting(db, 'readerFont', nfont);
+    await repo.setSetting(db, 'readerLineHeight', nl);
+    await repo.setSetting(db, 'readerMargin', nm);
   };
 
   const goto = (target: string): void => { send({ type: 'goto', target }); setPanel(null); setChrome(false); };
 
   const close = async (): Promise<void> => {
     const l = live.current;
+    if (session.current) await repo.touchSession(db, session.current.id).catch(() => {});
+    let justFinished = false;
     if (rendered.current && (l.atEnd || (l.locs && l.pct >= 0.97))) {
       const [fresh] = (await repo.listBooks(db)).filter(b => b.id === book.id);
-      if (fresh && fresh.status !== 'finished') await repo.updateBook(db, { ...fresh, status: 'finished' });
+      if (fresh && fresh.status !== 'finished') {
+        await repo.updateBook(db, { ...fresh, status: 'finished' });
+        justFinished = true;
+      }
     }
     await reload();
     props.onClose();
+    if (justFinished) openCard(book.id); // invite her to write the Memory Card
   };
 
   const requestClose = (): void => { if (noteFor) setNoteFor(null); else if (panel) setPanel(null); else close(); };
@@ -239,7 +272,7 @@ export function ReaderScreen(props: { book: Book; onClose: () => void }): React.
                 <View style={{ height: 4, width: `${Math.round(pct * 100)}%`, backgroundColor: c.accent, borderRadius: 2 }} />
               </View>
               <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>
-                {Math.round(pct * 100)}%{chapter ? ` · ${chapter}` : ''}
+                {Math.round(pct * 100)}%{chapter ? ` · ${chapter}` : ''} · {formatDuration(elapsed)} this session
               </Text>
               <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
                 <TxtBtn c={c} label="Contents" onPress={() => setPanel('toc')} />
@@ -282,26 +315,42 @@ export function ReaderScreen(props: { book: Book; onClose: () => void }): React.
                 <>
                   <Text style={{ color: c.fg, fontFamily: 'serif', fontSize: 20, marginBottom: 12 }}>Reading settings</Text>
                   <Text style={{ color: c.muted, marginBottom: 6 }}>Page colour</Text>
-                  <View style={{ flexDirection: 'row', marginBottom: 16 }}>
-                    {(['light', 'sepia', 'dark'] as ReaderTheme[]).map(k => (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginBottom: 12 }}>
+                    {(['light', 'sepia', 'dark', 'amoled'] as ReaderTheme[]).map(k => (
                       <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: theme === k }} accessibilityLabel={`${k} theme`}
-                        onPress={() => applyReaderSettings(k, fontSize)}
-                        style={{ flex: 1, minHeight: 48, marginRight: 8, borderRadius: 10, backgroundColor: READER_COLOURS[k].bg, borderWidth: 2, borderColor: theme === k ? c.accent : c.muted, alignItems: 'center', justifyContent: 'center' }}>
-                        <Text style={{ color: READER_COLOURS[k].fg }}>{k}</Text>
+                        onPress={() => applyReaderSettings({ theme: k })}
+                        style={{ minWidth: 76, minHeight: 48, marginRight: 8, marginBottom: 8, paddingHorizontal: 10, borderRadius: 10, backgroundColor: READER_COLOURS[k].bg, borderWidth: 2, borderColor: theme === k ? c.accent : c.muted, alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={{ color: READER_COLOURS[k].fg }}>{k === 'amoled' ? 'black' : k}</Text>
                       </Pressable>
                     ))}
                   </View>
-                  <Text style={{ color: c.muted, marginBottom: 6 }}>Text size: {fontSize}%</Text>
-                  <View style={{ flexDirection: 'row' }}>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Smaller text" onPress={() => applyReaderSettings(theme, fontSize - 10)}
-                      style={{ flex: 1, minHeight: 48, marginRight: 8, borderRadius: 10, borderWidth: 1, borderColor: c.muted, alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ color: c.fg, fontSize: 16 }}>A−</Text>
-                    </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Larger text" onPress={() => applyReaderSettings(theme, fontSize + 10)}
-                      style={{ flex: 1, minHeight: 48, borderRadius: 10, borderWidth: 1, borderColor: c.muted, alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ color: c.fg, fontSize: 22 }}>A+</Text>
-                    </Pressable>
+                  <Text style={{ color: c.muted, marginBottom: 6 }}>Font</Text>
+                  <View style={{ flexDirection: 'row', marginBottom: 12 }}>
+                    {([['serif', 'Serif', 'serif'], ['sans', 'Sans', 'sans-serif'], ['mono', 'Mono', 'monospace']] as [ReaderFont, string, string][]).map(([k, label, fam]) => (
+                      <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: font === k }} accessibilityLabel={`${label} font`}
+                        onPress={() => applyReaderSettings({ font: k })}
+                        style={{ flex: 1, minHeight: 48, marginRight: 8, borderRadius: 10, borderWidth: 2, borderColor: font === k ? c.accent : c.muted, alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={{ color: c.fg, fontFamily: fam }}>{label}</Text>
+                      </Pressable>
+                    ))}
                   </View>
+                  {([
+                    ['Text size', `${fontSize}%`, 'text size', () => applyReaderSettings({ size: fontSize - 10 }), () => applyReaderSettings({ size: fontSize + 10 })],
+                    ['Line spacing', `${(lineH / 100).toFixed(1)}`, 'line spacing', () => applyReaderSettings({ line: lineH - 10 }), () => applyReaderSettings({ line: lineH + 10 })],
+                    ['Side margins', `${margin} px`, 'margins', () => applyReaderSettings({ margin: margin - 8 }), () => applyReaderSettings({ margin: margin + 8 })],
+                  ] as [string, string, string, () => void, () => void][]).map(([label, val, a11y, dec, inc]) => (
+                    <View key={label} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                      <Text style={{ color: c.muted, flex: 1 }}>{label}: {val}</Text>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${a11y}`} onPress={dec}
+                        style={{ width: 64, minHeight: 48, marginRight: 8, borderRadius: 10, borderWidth: 1, borderColor: c.muted, alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={{ color: c.fg, fontSize: 20 }}>−</Text>
+                      </Pressable>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Increase ${a11y}`} onPress={inc}
+                        style={{ width: 64, minHeight: 48, borderRadius: 10, borderWidth: 1, borderColor: c.muted, alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={{ color: c.fg, fontSize: 20 }}>＋</Text>
+                      </Pressable>
+                    </View>
+                  ))}
                 </>
               )}
               {panel === 'notes' && (

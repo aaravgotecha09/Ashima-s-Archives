@@ -115,6 +115,28 @@ export const MIGRATIONS: string[][] = [
     `CREATE INDEX idx_books_status ON books(status)`,
     `CREATE INDEX idx_feedback_book ON recommendation_feedback(book_id)`,
   ],
+  [
+    // Milestone 3: Memory Cabinet. Rating lives on the book; reading time is summed from reading_sessions.
+    `CREATE TABLE memory_cards (
+      book_id TEXT PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+      completed_at INTEGER NOT NULL,
+      favourite_quote TEXT,
+      thoughts TEXT NOT NULL DEFAULT '',
+      mood TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    `CREATE INDEX idx_sessions_book ON reading_sessions(book_id)`,
+  ],
+  [
+    // Milestone 4: finish dates for Wrapped/timeline, and persisted achievements.
+    `ALTER TABLE books ADD COLUMN finished_at INTEGER`,
+    `UPDATE books SET finished_at = COALESCE(last_read_at, created_at) WHERE status = 'finished'`,
+    `CREATE TABLE achievements (
+      id TEXT PRIMARY KEY,
+      unlocked_at INTEGER NOT NULL
+    )`,
+  ],
 ];
 
 export async function migrate(db: SqlExecutor): Promise<number> {

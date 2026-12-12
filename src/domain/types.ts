@@ -20,6 +20,7 @@ export interface Book {
   favourite: boolean;
   createdAt: number;
   lastReadAt: number | null;
+  finishedAt: number | null;
 }
 
 export interface Shelf {
@@ -63,7 +64,8 @@ export interface Feedback {
   createdAt: number;
 }
 
-export type ReaderTheme = 'light' | 'sepia' | 'dark';
+export type ReaderTheme = 'light' | 'sepia' | 'dark' | 'amoled';
+export type ReaderFont = 'serif' | 'sans' | 'mono';
 
 export interface AppSettings {
   theme: ThemeKey;
@@ -71,8 +73,18 @@ export interface AppSettings {
   reducedMotion: boolean;
   readerTheme: ReaderTheme;
   readerFontSize: number; // percent, 70..220
+  readerFont: ReaderFont;
+  readerLineHeight: number; // percent, 120..200
+  readerMargin: number; // px, 0..48
+  userName: string;
+  monthlyGoal: number; // books per month
+  yearlyGoal: number; // books per year
 }
 
+export const LINE_MIN = 120;
+export const LINE_MAX = 200;
+export const MARGIN_MIN = 0;
+export const MARGIN_MAX = 48;
 export const FONT_MIN = 70;
 export const FONT_MAX = 220;
 
@@ -141,4 +153,28 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reducedMotion: false,
   readerTheme: 'light',
   readerFontSize: 100,
+  readerFont: 'serif',
+  readerLineHeight: 150,
+  readerMargin: 16,
+  userName: 'Ashima',
+  monthlyGoal: 2,
+  yearlyGoal: 24,
 };
+
+export interface MemoryCard {
+  bookId: string;
+  completedAt: number;
+  favouriteQuote: string | null;
+  thoughts: string;
+  mood: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ReadingSession {
+  id: string;
+  bookId: string | null;
+  startedAt: number;
+  endedAt: number | null;
+  durationSec: number;
+}

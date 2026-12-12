@@ -18,7 +18,7 @@
 ## Database tables
 
 `books`, `shelves`, `shelf_books`, `reading_progress`, `bookmarks`, `highlights`, `journal_entries`, `taste_profile`,
-`recommendation_feedback`, `reminders`, `reading_sessions`, `settings`.
+`recommendation_feedback`, `reminders`, `reading_sessions`, `settings`, (migration 2) `memory_cards`, and (migration 3) `achievements` plus a `finished_at` column on `books`.
 Foreign keys cascade: deleting a book removes its shelf links, progress, bookmarks, highlights and feedback;
 journal entries survive with the book link cleared; deleting a shelf never deletes books.
 Tables for later milestones already exist so those milestones need no destructive migration.

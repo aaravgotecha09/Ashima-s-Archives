@@ -5,18 +5,20 @@ a reading journal, and a recommendation engine that runs entirely on the phone.
 
 No accounts, no ads, no paid services, no API keys. In the release build the app declares no internet permission.
 
-## Status: Milestone 2a (EPUB reader) of 7
+## Status: Milestone 4 (stats and gamification) of 8
 
 | Milestone | Scope | State |
 | --- | --- | --- |
 | 0 | Project, Gradle, GitHub Actions APK build | Done, awaiting first CI run |
 | 1 | App shell, wooden bookshelf, local database, import, journal, taste profile, recommender v1 | Done, see "Tested" below |
 | 2a | EPUB reader (EPUB.js in a WebView): saved position, bookmarks, highlights, notes, themes, font size | Done, see docs/TESTING.md for what is verified |
+| 3 | Reading sessions and timer, Memory Cabinet (archive card per finished book), Quote Vault, reader typography and AMOLED theme | Done, see docs/TESTING.md |
+| 4 | Reading stats and gamification: streaks, XP and levels, progress tree, achievements, quests, goals, calendar, Wrapped, Book DNA, timeline, library decorations, welcome animation | Done, see docs/TESTING.md |
 | 2b | PDF reader (react-native-pdf, or PDF.js fallback) | Waiting for the first green APK build; see docs/DEPENDENCIES.md |
-| 3 | Local notification reminders (notifee) | Not started |
-| 4 | Native Kotlin Do Not Disturb module (notification-policy permission, no Accessibility Service) | Not started |
-| 5 | Recommender v2 (cover colours, EPUB metadata, richer signals) | Not started |
-| 6 | Polish, accessibility pass, backup/export | Not started |
+| 5 | Local notification reminders (notifee) | Not started |
+| 6 | Native Kotlin Do Not Disturb module (notification-policy permission, no Accessibility Service) | Not started |
+| 7 | Recommender v2 (cover colours, EPUB metadata, richer signals) | Not started |
+| 8 | Polish, accessibility pass, backup/export | Not started |
 
 ## What works in Milestone 1
 
@@ -39,6 +41,24 @@ No accounts, no ads, no paid services, no API keys. In the release build the app
 - Reading settings: page colour (light, sepia, dark) and text size, remembered between sessions.
 - Opening a to-be-read book marks it Reading; reaching the end marks it Finished. If the author field is empty it is filled from the EPUB metadata.
 - EPUB.js and JSZip are bundled inside the app; reading needs no internet.
+
+## What works in Milestone 3
+
+- Reading session timer: every time the reader is open it records a session; the toolbar shows minutes this session. Total reading time per book is kept.
+- Memory Cabinet (new tab): finishing a book offers a Memory Card with your rating, completion date, favourite quote (pick a highlight or type one), thoughts, the mood you felt, and total reading time. Cards can be edited or deleted later; finished books without a card are listed.
+- Quote Vault: every highlight from every book in one searchable list (text, notes, title, author).
+- Reader typography: font (serif, sans, mono), text size, line spacing, side margins, plus a pure-black AMOLED page colour.
+
+## What works in Milestone 4
+
+All computed on the phone from your own reading data. The Profile tab is now **You** with four sections.
+
+- Progress: level and XP, a progress tree that grows (seed, sprout, sapling, young tree, great tree, blooming tree), reading streak (a day counts after 5 minutes), monthly and yearly book goals you can change, weekly quests, a 12-week reading calendar, 19 collectible achievements that keep their unlock date, library decorations, and a timeline of finished books.
+- Wrapped: monthly and yearly statistics (books, time, days read, longest session, top genre and mood, average rating, busiest weekday, favourite book).
+- Book DNA: a reading personality such as "The Cosy Dreamer" with genre and mood shares, from your finished, rated and favourite books.
+- Taste and settings: your previous Profile screen, plus the name used in the opening message ("Welcome back, Ashima").
+- Library: unlocked decorations and your current streak appear in the header.
+- XP is based on minutes read, not pages, because EPUBs have no fixed pages.
 
 ## Not built yet (so no buttons for it exist)
 

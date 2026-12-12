@@ -7,7 +7,7 @@ export function mkBook(p: Partial<Book> = {}): Book {
   return {
     id: p.id ?? `b${n}`, title: p.title ?? `Book ${n}`, author: p.author ?? '', description: '',
     format: 'epub', filePath: '/x', coverPath: null, genres: [], tags: [], moods: [], pages: null,
-    status: 'tbr', rating: null, favourite: false, createdAt: 1000 + n, lastReadAt: null, ...p,
+    status: 'tbr', rating: null, favourite: false, createdAt: 1000 + n, lastReadAt: null, finishedAt: null, ...p,
   };
 }
 export const profile = (p: Partial<TasteProfile> = {}): TasteProfile => ({ ...DEFAULT_PROFILE, ...p });

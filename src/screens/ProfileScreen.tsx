@@ -14,6 +14,7 @@ const toggle = (a: string[], v: string): string[] => (a.includes(v) ? a.filter(x
 
 export function ProfileScreen(): React.JSX.Element {
   const { theme: t, db, profile, settings, books, journal, feedback, reload } = useStore();
+  const [name, setName] = useState(settings.userName);
   const [authors, setAuthors] = useState(profile.favouriteAuthors.join(', '));
   useEffect(() => { setAuthors(profile.favouriteAuthors.join(', ')); }, [profile.favouriteAuthors]);
 
@@ -35,7 +36,7 @@ export function ProfileScreen(): React.JSX.Element {
         { text: 'Reset', style: 'destructive', onPress: async () => { await repo.resetTaste(db); await reload(); } }]);
   };
 
-  const setS = async (k: 'theme' | 'reducedMotion', v: string | boolean): Promise<void> => {
+  const setS = async (k: 'theme' | 'reducedMotion' | 'userName', v: string | boolean): Promise<void> => {
     await repo.setSetting(db, k, v);
     await reload();
   };
@@ -57,6 +58,10 @@ export function ProfileScreen(): React.JSX.Element {
         <Field label="Favourite authors (comma separated)" value={authors} onChangeText={setAuthors} />
         <Btn label="Save authors" kind="ghost" onPress={saveAuthors} />
 
+        <H size={22}>{'\n'}Welcome message</H>
+        <Field label="Your name (shown on the opening screen)" value={name} onChangeText={setName} maxLength={30} />
+        <Btn label="Save name" kind="ghost" onPress={() => setS('userName', name.trim())} />
+
         <H size={22}>{'\n'}Appearance</H>
         <ChipRow>
           {(Object.keys(THEMES) as ThemeKey[]).map(k => <Chip key={k} label={THEMES[k].name} on={settings.theme === k} onPress={() => setS('theme', k)} />)}
@@ -75,7 +80,7 @@ export function ProfileScreen(): React.JSX.Element {
           {books.length} books · {journal.length} journal entries · {feedback.length} feedback signals. Everything is stored on this device only, and the release build has no internet permission.
         </Text>
         <Btn label="Reset taste profile" kind="danger" onPress={reset} style={{ marginTop: 14 }} />
-        <Text style={{ color: t.textMuted, marginTop: 24, fontSize: 12 }}>Ashima's Archive · Milestone 1 · EPUB/PDF reading arrives in Milestone 2</Text>
+        <Text style={{ color: t.textMuted, marginTop: 24, fontSize: 12 }}>Ashima's Archive</Text>
       </ScrollView>
     </View>
   );

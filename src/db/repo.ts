@@ -1,6 +1,7 @@
 import {
   AppSettings, Book, Bookmark, DEFAULT_PROFILE, DEFAULT_SETTINGS, Feedback, FeedbackAction, FONT_MAX, FONT_MIN,
-  Highlight, HighlightColour, JournalEntry, Progress, Shelf, ShelfBook, TasteProfile,
+  Highlight, HighlightColour, JournalEntry, LINE_MAX, LINE_MIN, MARGIN_MAX, MARGIN_MIN, MemoryCard, Progress,
+  ReadingSession, ReaderFont, Shelf, ShelfBook, TasteProfile,
 } from '../domain/types';
 import type { SqlExecutor, SqlValue } from './types';
 
@@ -38,6 +39,7 @@ function toBook(r: Row): Book {
     favourite: Number(r.favourite) === 1,
     createdAt: Number(r.created_at),
     lastReadAt: r.last_read_at == null ? null : Number(r.last_read_at),
+    finishedAt: r.finished_at == null ? null : Number(r.finished_at),
   };
 }
 
@@ -60,13 +62,16 @@ export async function addBook(db: SqlExecutor, b: NewBook, now = Date.now()): Pr
   return id;
 }
 
-export async function updateBook(db: SqlExecutor, b: Book): Promise<void> {
+export async function updateBook(db: SqlExecutor, b: Book, now = Date.now()): Promise<void> {
+  // finished_at is stamped the first time a book becomes Finished and then kept.
   await db.run(
     `UPDATE books SET title=?, author=?, description=?, genres=?, tags=?, moods=?, pages=?,
-       status=?, rating=?, favourite=?, last_read_at=? WHERE id=?`,
+       status=?, rating=?, favourite=?, last_read_at=?,
+       finished_at = CASE WHEN ? = 'finished' THEN COALESCE(finished_at, ?) ELSE finished_at END
+       WHERE id=?`,
     [
       b.title.trim() || 'Untitled', b.author.trim(), b.description, j(b.genres), j(b.tags),
-      j(b.moods), b.pages, b.status, b.rating, b.favourite ? 1 : 0, b.lastReadAt, b.id,
+      j(b.moods), b.pages, b.status, b.rating, b.favourite ? 1 : 0, b.lastReadAt, b.status, now, b.id,
     ],
   );
 }
@@ -221,7 +226,12 @@ export async function getSettings(db: SqlExecutor): Promise<AppSettings> {
   const m: Record<string, string> = {};
   rows.forEach(r => { m[String(r.key)] = String(r.value); });
   const theme = m.theme === 'midnight' || m.theme === 'paper' ? m.theme : 'walnut';
-  const rt = m.readerTheme === 'sepia' || m.readerTheme === 'dark' ? m.readerTheme : 'light';
+  const rt = m.readerTheme === 'sepia' || m.readerTheme === 'dark' || m.readerTheme === 'amoled' ? m.readerTheme : 'light';
+  const rf: ReaderFont = m.readerFont === 'sans' || m.readerFont === 'mono' ? m.readerFont : 'serif';
+  const num = (v: string | undefined, d: number, lo: number, hi: number): number => {
+    const n = parseInt(v ?? '', 10);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
+  };
   const fs = parseInt(m.readerFontSize ?? '', 10);
   return {
     theme,
@@ -229,6 +239,12 @@ export async function getSettings(db: SqlExecutor): Promise<AppSettings> {
     reducedMotion: m.reducedMotion === '1',
     readerTheme: rt,
     readerFontSize: Number.isFinite(fs) ? Math.min(FONT_MAX, Math.max(FONT_MIN, fs)) : DEFAULT_SETTINGS.readerFontSize,
+    readerFont: rf,
+    readerLineHeight: num(m.readerLineHeight, DEFAULT_SETTINGS.readerLineHeight, LINE_MIN, LINE_MAX),
+    readerMargin: num(m.readerMargin, DEFAULT_SETTINGS.readerMargin, MARGIN_MIN, MARGIN_MAX),
+    userName: m.userName !== undefined ? m.userName.slice(0, 30) : DEFAULT_SETTINGS.userName,
+    monthlyGoal: num(m.monthlyGoal, DEFAULT_SETTINGS.monthlyGoal, 1, 50),
+    yearlyGoal: num(m.yearlyGoal, DEFAULT_SETTINGS.yearlyGoal, 1, 365),
   };
 }
 
@@ -304,4 +320,63 @@ export async function setHighlightNote(db: SqlExecutor, id: string, note: string
 
 export async function deleteHighlight(db: SqlExecutor, id: string): Promise<void> {
   await db.run('DELETE FROM highlights WHERE id=?', [id]);
+}
+
+// ---------- reading sessions ----------
+export async function startSession(db: SqlExecutor, bookId: string, now = Date.now()): Promise<string> {
+  const id = newId();
+  await db.run('INSERT INTO reading_sessions (id,book_id,started_at,ended_at,duration_sec) VALUES (?,?,?,?,0)', [id, bookId, now, now]);
+  return id;
+}
+
+/** Heartbeat and final call are the same: keeps ended_at/duration current so a killed app loses at most one beat. */
+export async function touchSession(db: SqlExecutor, id: string, now = Date.now()): Promise<void> {
+  await db.run('UPDATE reading_sessions SET ended_at=?, duration_sec=MAX(0, (? - started_at) / 1000) WHERE id=?', [now, now, id]);
+}
+
+export async function listSessions(db: SqlExecutor): Promise<ReadingSession[]> {
+  const rows = await db.all<Row>('SELECT * FROM reading_sessions ORDER BY started_at');
+  return rows.map(r => ({
+    id: String(r.id), bookId: r.book_id == null ? null : String(r.book_id), startedAt: Number(r.started_at),
+    endedAt: r.ended_at == null ? null : Number(r.ended_at), durationSec: Number(r.duration_sec ?? 0),
+  }));
+}
+
+// ---------- memory cards ----------
+export async function listMemoryCards(db: SqlExecutor): Promise<MemoryCard[]> {
+  const rows = await db.all<Row>('SELECT * FROM memory_cards ORDER BY completed_at DESC');
+  return rows.map(r => ({
+    bookId: String(r.book_id), completedAt: Number(r.completed_at),
+    favouriteQuote: r.favourite_quote == null ? null : String(r.favourite_quote),
+    thoughts: String(r.thoughts ?? ''), mood: r.mood == null ? null : String(r.mood),
+    createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
+  }));
+}
+
+export type CardInput = Pick<MemoryCard, 'favouriteQuote' | 'thoughts' | 'mood'> & { completedAt?: number };
+
+export async function saveMemoryCard(db: SqlExecutor, bookId: string, c: CardInput, now = Date.now()): Promise<void> {
+  const quote = c.favouriteQuote && c.favouriteQuote.trim() ? c.favouriteQuote.trim() : null;
+  await db.run(
+    `INSERT INTO memory_cards (book_id,completed_at,favourite_quote,thoughts,mood,created_at,updated_at)
+     VALUES (?,?,?,?,?,?,?)
+     ON CONFLICT(book_id) DO UPDATE SET favourite_quote=excluded.favourite_quote, thoughts=excluded.thoughts,
+       mood=excluded.mood, completed_at=COALESCE(?, memory_cards.completed_at), updated_at=excluded.updated_at`,
+    [bookId, c.completedAt ?? now, quote, c.thoughts.trim(), c.mood, now, now, c.completedAt ?? null]);
+}
+
+export async function deleteMemoryCard(db: SqlExecutor, bookId: string): Promise<void> {
+  await db.run('DELETE FROM memory_cards WHERE book_id=?', [bookId]);
+}
+
+// ---------- achievements ----------
+export async function listAchievements(db: SqlExecutor): Promise<{ id: string; unlockedAt: number }[]> {
+  const rows = await db.all<Row>('SELECT id, unlocked_at FROM achievements ORDER BY unlocked_at');
+  return rows.map(r => ({ id: String(r.id), unlockedAt: Number(r.unlocked_at) }));
+}
+
+export async function unlockAchievements(db: SqlExecutor, ids: string[], now = Date.now()): Promise<void> {
+  for (const id of ids) {
+    await db.run('INSERT OR IGNORE INTO achievements (id, unlocked_at) VALUES (?,?)', [id, now]);
+  }
 }
