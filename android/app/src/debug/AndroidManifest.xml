@@ -1,4 +1,0 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Debug-only: React Native's dev tooling probes the network. The release build declares no INTERNET permission. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-</manifest>
