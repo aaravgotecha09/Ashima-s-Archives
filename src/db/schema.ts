@@ -11,8 +11,8 @@ export const MIGRATIONS: string[][] = [
       title TEXT NOT NULL,
       author TEXT NOT NULL DEFAULT '',
       description TEXT NOT NULL DEFAULT '',
-      format TEXT NOT NULL CHECK (format IN ('epub','pdf')),
-      file_path TEXT NOT NULL,
+      format TEXT NOT NULL CHECK (format IN ('epub','pdf','physical')),
+      file_path TEXT,
       cover_path TEXT,
       genres TEXT NOT NULL DEFAULT '[]',
       tags TEXT NOT NULL DEFAULT '[]',
@@ -105,7 +105,6 @@ export const MIGRATIONS: string[][] = [
       started_at INTEGER NOT NULL,
       ended_at INTEGER,
       duration_sec INTEGER,
-      pages_read INTEGER,
       focus_mode INTEGER NOT NULL DEFAULT 0
     )`,
     `CREATE TABLE settings (
